@@ -1,0 +1,200 @@
+[
+  {
+    "project": "Qwen Code",
+    "detail": "0.30.0",
+    "kind": "版本发布",
+    "title": "一次搜索最多覆盖 256 个工作区",
+    "summary": "Web Shell 能跨会话查找旧记录，并实时显示进度。每个工作区默认可同时保持 128 个活跃会话，原来是 32 个。本地子会话还可以分别在独立的 Git 工作树中编辑。",
+    "url": "https://github.com/QwenLM/qwen-code/releases/tag/v0.30.0",
+    "published": "2026-12-13T18:52:48Z"
+  },
+  {
+    "project": "Sakana AI",
+    "detail": "AutoSim 0.1.2",
+    "kind": "版本发布",
+    "title": "给一段运动数据，让智能体写出仿真程序",
+    "summary": "用户提供物理系统的运动轨迹和问题，智能体根据仿真得分反复改写代码。最终可以查看、运行和修改程序，也能比较各轮预测。12 月 14 日的更新校正了评测字段的处理逻辑，并补充了回归测试。",
+    "url": "https://github.com/SakanaAI/AutoSim/releases/tag/v0.1.2",
+    "published": "2026-12-14T02:52:49Z"
+  },
+  {
+    "project": "OpenClaw",
+    "detail": "2026.11.33",
+    "kind": "版本发布",
+    "title": "网关可以预约更新，也可以先演练升级",
+    "summary": "这次长期维护更新允许用户预演升级，软件包或源码更新被打断后也能恢复。适用范围限于 Gateway，不包含原生桌面应用。",
+    "url": "https://github.com/openclaw/openclaw/releases/tag/v2026.11.33",
+    "published": "2026-12-14T04:02:51Z"
+  },
+  {
+    "project": "vLLM",
+    "detail": "#73519",
+    "kind": "代码合并",
+    "title": "新增海光单卡部署 Qwen4 的配置示例",
+    "summary": "针对 96 GB 海光 BW1100，项目补充了 Qwen4-35B-A3B 的 SlimQuant W8A8 量化版本部署示例，列出了配套容器和运行参数。",
+    "url": "https://github.com/vllm-project/vllm/pull/73519",
+    "published": "2026-12-14T06:47:42Z"
+  },
+  {
+    "project": "vLLM",
+    "detail": "#73272",
+    "kind": "代码合并",
+    "title": "扩容时，新实例可以向运行中的引擎取权重",
+    "summary": "如果已有实例保存了处理好的权重，新引擎就有机会省去从磁盘重读、重新分片和打包的步骤。这是该方案的首批改动，实际能节省多少启动时间还要看具体环境。",
+    "url": "https://github.com/vllm-project/vllm/pull/73272",
+    "published": "2026-12-14T03:39:51Z"
+  },
+  {
+    "project": "Ollama",
+    "detail": "#20464",
+    "kind": "代码合并",
+    "title": "为 Nemotron Bolt 补上工具调用后的对话衔接",
+    "summary": "当一次回复里既有普通文字，也有外部工具返回的结果，模型可以接着完成这一轮对话。项目同时调整了量化模型导入时的精度处理。",
+    "url": "https://github.com/ollama/ollama/pull/20464",
+    "published": "2026-12-13T19:51:43Z"
+  },
+  {
+    "project": "OpenAI",
+    "detail": "Math",
+    "kind": "研究项目",
+    "title": "数学仓库新增 12 篇手稿",
+    "summary": "本次更新包含延续 11 月张量几何工作的研究。各篇的验证状态不同，可逐篇查看证明及版本记录。项目按 12 月 12 日记载，合并时间换算为北京时间是 13 日凌晨。",
+    "url": "https://github.com/openai/math/blob/main/history.md#december-12-2026",
+    "published": "2026-12-12T17:28:30Z"
+  },
+  {
+    "project": "MinerU",
+    "detail": "4.4.6",
+    "kind": "版本发布",
+    "title": "解析长截图时保留表格行，小尺寸 PDF 也能放大处理",
+    "summary": "12 月 8 日的 4.4.0 版开始为网页长截图和超长 PDF 自动分页，遇到超高表格尽量按完整行切开。13 日的更新又改进了小尺寸 PDF 渲染，符合条件的页面可等比放大到长边 1600 像素。",
+    "url": "https://github.com/opendatalab/MinerU/releases/tag/mineru-4.4.6-released",
+    "published": "2026-12-13T08:36:14Z"
+  },
+  {
+    "project": "Hermes Agent",
+    "detail": "1.0.3",
+    "kind": "版本发布",
+    "title": "Windows 商店版改善后台进程阻塞更新的问题",
+    "summary": "从这一版开始，应用内更新会先等后台网关结束工作再继续安装。使用 1.0.0 至 1.0.2 的用户，首次升级到 1.0.3 时仍可能遇到旧问题。",
+    "url": "https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.3",
+    "published": "2026-12-12T20:35:40Z"
+  },
+  {
+    "project": "Claude Code",
+    "detail": "2.1.346",
+    "kind": "版本发布",
+    "title": "工作流可以从断点继续，长会话摘要也更完整",
+    "summary": "11 日发布的 2.1.345 支持在 /workflows 中按 p 恢复失败或手动停止的任务，已完成的智能体无需重跑。次日版本修复了部分命令被 Esc 中断后忽略下一条消息、长会话摘要被截断等问题。",
+    "url": "https://github.com/anthropics/claude-code/releases/tag/v2.1.346",
+    "published": "2026-12-11T19:54:56Z"
+  },
+  {
+    "project": "OpenAI Python",
+    "detail": "3.67.0",
+    "kind": "版本发布",
+    "title": "Python 工具包扩展音视频输入支持",
+    "summary": "开发者可读取托管端和客户端的视频，并在 Responses 接口使用音频输入及 WebSocket 音频缓冲。此版本还为 Responses 和 Chat Completions 接入了 GPT-6.3 Astra。日期对应工具包发布。",
+    "url": "https://github.com/openai/openai-python/releases/tag/v3.67.0",
+    "published": "2026-12-11T19:46:27Z"
+  },
+  {
+    "project": "ACE Music",
+    "detail": "V1 Flash",
+    "kind": "研究项目",
+    "title": "歌曲可以在本地边生成边播放",
+    "summary": "输入描述和可选歌词，就能在整首歌曲完成前听到开头。据项目说明，生成上限为 10 分钟，支持 48 kHz 立体声、30 种演唱语言和纯音乐。",
+    "url": "https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/i18n/zh/README.md",
+    "published": "2026-12-11T04:21:51Z"
+  },
+  {
+    "project": "Dify",
+    "detail": "1.21.0",
+    "kind": "版本发布",
+    "title": "智能体能为每个工具单独设置调用次数上限",
+    "summary": "可以分别限制检索、读取等工具的调用次数，防止任务不断重复执行。应用和智能体日志也可导出为 CSV，方便复盘一次任务到底调用了什么。",
+    "url": "https://github.com/langgenius/dify/releases/tag/1.21.0",
+    "published": "2026-12-11T07:49:12Z"
+  },
+  {
+    "project": "通义千问",
+    "detail": "Qwen-SVG",
+    "kind": "研究项目",
+    "title": "一份 SVG 代码同时描述画面、动画和声音",
+    "summary": "项目展示如何把矢量图形、动态效果、字幕和音频写在同一份代码里，再由浏览器和脚本还原。仓库提供论文和示例，当前条目仅记录研究展示。",
+    "url": "https://github.com/QwenLM/Qwen-SVG/blob/main/README.zh-CN.md",
+    "published": "2026-12-10T09:06:04Z"
+  },
+  {
+    "project": "Cherry Studio",
+    "detail": "2.2.8",
+    "kind": "版本发布",
+    "title": "对话里可以直接看图表、填表单",
+    "summary": "AI 的回复可以包含图表、关键数字、进度和短表单。用户填好后按下按钮，答案就会作为下一条消息发出，适合在读完摘要后继续选择关心的主题。",
+    "url": "https://github.com/CherryHQ/cherry-studio/releases/tag/v2.2.8",
+    "published": "2026-12-10T09:24:13Z"
+  },
+  {
+    "project": "ComfyUI",
+    "detail": "0.48.0",
+    "kind": "版本发布",
+    "title": "创作工作流增加视频混剪和说话头像节点",
+    "summary": "新增 Viggle 视频混剪和字节跳动 OmniHuman 2.0 说话头像等合作节点，同时更新了 Ideogram 4.6、Direct3D-V3 支持。部分节点需要连接第三方服务。",
+    "url": "https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.48.0",
+    "published": "2026-12-09T20:37:32Z"
+  },
+  {
+    "project": "OpenAI Agents SDK",
+    "detail": "Python 0.27.0",
+    "kind": "版本发布",
+    "title": "实时工具调用有了可配对的开始和结束记录",
+    "summary": "同一次工具调用的开始和结束事件都带有调用 ID。多个工具同时工作时，开发者可以据此匹配事件，查清是哪一步在等待。",
+    "url": "https://github.com/openai/openai-agents-python/releases/tag/v0.27.0",
+    "published": "2026-12-09T18:22:19Z"
+  },
+  {
+    "project": "淘宝天猫",
+    "detail": "WearAct",
+    "kind": "研究项目",
+    "title": "实时视频试衣能跟随拉外套、戴兜帽等动作",
+    "summary": "镜头前的人抬手戴帽或拉开外套时，虚拟服装可以跟着动作变化，无需临时输入提示词。团队公开了 480p 模型权重、推理代码和评测数据，720p 版本可在线体验。",
+    "url": "https://github.com/TaobaoTmall-AlgorithmProducts/wearact",
+    "published": "2026-12-09T04:42:41Z"
+  },
+  {
+    "project": "Meta",
+    "detail": "Universal Brain Model",
+    "kind": "研究项目",
+    "title": "同一个模型处理五类脑活动记录",
+    "summary": "研究团队把脑电、脑磁、颅内脑电、功能磁共振和功能近红外光谱信号转换为统一表示。仓库提供研究代码、模型权重入口和示例。",
+    "url": "https://github.com/facebookresearch/universal-brain",
+    "published": "2026-12-09T14:07:26Z"
+  },
+  {
+    "project": "Open WebUI",
+    "detail": "0.14.0",
+    "kind": "版本发布",
+    "title": "定时检查发现变化后，才调用模型",
+    "summary": "定时任务可以先读取数据，和上次保存的结果比较。放到新闻推送里，就可以先检查有没有新事件，发现变化后再让模型写摘要，减少重复请求。",
+    "url": "https://github.com/open-webui/open-webui/releases/tag/v0.14.0",
+    "published": "2026-12-07T23:23:39Z"
+  },
+  {
+    "project": "vLLM",
+    "detail": "0.35.0",
+    "kind": "版本发布",
+    "title": "Kimi K3.1 Pro 可部署到两类加速平台",
+    "summary": "这一版为 NVIDIA Blackwell 和 AMD MI355X 提供 Kimi K3.1 Pro 推理支持，也扩展了腾讯 HY4 和 HY4 Flash 的多模态支持。",
+    "url": "https://github.com/vllm-project/vllm/releases/tag/v0.35.0",
+    "published": "2026-12-08T11:07:57Z"
+  },
+  {
+    "project": "Hugging Face",
+    "detail": "Transformers 5.27.0",
+    "kind": "版本发布",
+    "title": "语音转写可以标注每个词出现的时间",
+    "summary": "新增 Cohere ASR v2 语音识别支持，覆盖 14 种语言。它能把长音频分块处理，输出逐词时间戳，方便从采访文字定位到原始录音。",
+    "url": "https://github.com/huggingface/transformers/releases/tag/v5.27.0",
+    "published": "2026-12-07T17:05:26Z"
+  }
+]

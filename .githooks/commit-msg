@@ -1,0 +1,3 @@
+#!/bin/sh
+# Use only the local index and Git objects. No remote requests.
+exec node scripts/privacy.mjs --message "$1"

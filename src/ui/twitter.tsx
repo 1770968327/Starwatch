@@ -1,0 +1,182 @@
+import { useState } from 'react'
+import { Button, Input, Modal, Select } from 'antd'
+import { ArrowUpRight, AtSign, RefreshCw, UserPlus, Zap } from 'lucide-react'
+import { officialX, xIndex } from '../shared/official'
+import { ago, dateKey, type Source } from '../shared/model'
+import { SourceIcon, useDesk } from './common'
+
+export function AddTwitter() {
+  const { run, sync, reload } = useDesk()
+  const [open, setOpen] = useState(false)
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function add() {
+    if (!url.trim() || busy || sync) return
+    setBusy(true)
+    const ok = await run(
+      () => window.tide.source('add', { group: 'twitter', url: url.trim() }),
+      '已在知潮 AI 关注该账号'
+    )
+    if (ok) {
+      setOpen(false)
+      setUrl('')
+      await reload()
+    }
+    setBusy(false)
+  }
+  return (
+    <>
+      <Button type="primary" icon={<UserPlus size={16} />} disabled={!!sync} onClick={() => setOpen(true)}>
+        添加关注
+      </Button>
+      <Modal
+        open={open}
+        centered
+        title="关注 X 账号"
+        width={440}
+        okText="添加关注"
+        cancelText="取消"
+        onOk={() => void add()}
+        onCancel={() => {
+          if (!busy) setOpen(false)
+        }}
+        confirmLoading={busy}
+        okButtonProps={{ disabled: !!sync || !url.trim() }}
+        mask={{ closable: !busy }}
+      >
+        <div className="v-fields">
+          <label>
+            用户名或主页链接
+            <Input
+              value={url}
+              maxLength={160}
+              disabled={busy}
+              placeholder="@用户名 或 https://x.com/用户名"
+              onChange={(e) => setUrl(e.target.value)}
+              onPressEnter={(e) => {
+                if (!e.nativeEvent.isComposing) void add()
+              }}
+            />
+          </label>
+          <small>仅在知潮 AI 订阅公开帖文，不会操作你的 X 账号。首次同步不推送旧帖。</small>
+        </div>
+      </Modal>
+    </>
+  )
+}
+
+export function TwitterPanel({
+  sources,
+  selected,
+  choose
+}: {
+  sources: Source[]
+  selected?: Source
+  choose: (id: string) => void
+}) {
+  const { now, prefs, refresh, sync, run, go, data } = useDesk()
+  const failures = sources.filter((s) => s.error)
+  const handle = selected
+    ? '@' + (xIndex.get(selected.id)?.handle || new URL(selected.url).pathname.split('/')[1])
+    : ''
+  const many = sources.length > 7
+  const priority = selected ? !!officialX(selected.id) : sources.some((s) => officialX(s.id))
+  const label = (s: Source) => xIndex.get(s.id)?.name || s.name
+  const success = selected ? selected.lastSuccess : Math.max(0, ...sources.map((s) => s.lastSuccess || 0))
+  const error = selected ? selected.error : failures.length ? failures.length + ' 个账号同步失败' : ''
+  const status = success ? ago(success, now) + '同步' : sync ? '正在同步' : '等待同步'
+  const alerts = prefs.breaking && Object.values(prefs.channels).some(Boolean)
+  const sent = data.deliveries.filter(
+    (d) => d.ok && d.type === 'breaking' && !d.priority && dateKey(d.time) === dateKey(now)
+  ).length
+  const reminder = !alerts
+    ? '重要快讯未开启'
+    : !prefs.interval
+      ? '当前仅手动同步'
+      : priority
+        ? '官方 X 新帖最高优先级，不占普通快讯额度' + (prefs.quiet ? '，遵守免打扰时段' : '')
+        : prefs.singleAlert && sent >= prefs.maxAlerts
+          ? '今日普通快讯已达上限，新帖仍会同步'
+          : '新帖与普通快讯共用每日 ' + prefs.maxAlerts + ' 条限额'
+  return (
+    <>
+      <section className="twitter-panel">
+        <div className="twitter-account">
+          <SourceIcon id="x-profile" name="X" size={44} />
+          <div className="twitter-name">
+            <div className="actions">
+              {many ? (
+                <Select
+                  value={selected?.id || ''}
+                  onChange={choose}
+                  variant="borderless"
+                  aria-label="筛选 X 账号"
+                  options={[
+                    { label: '全部账号', value: '' },
+                    ...sources.map((s) => ({ label: s.name, value: s.id }))
+                  ]}
+                />
+              ) : (
+                <strong>{selected ? label(selected) : '全部账号'}</strong>
+              )}
+              {selected &&
+                (!many
+                  ? !label(selected).toLowerCase().includes(handle.toLowerCase())
+                  : !selected.name.toLowerCase().includes(handle.toLowerCase())) && <span>{handle}</span>}
+            </div>
+            <p role="status">
+              {error ? (
+                <span className="twitter-error">
+                  {error}
+                  {success ? ' · 上次成功于' + ago(success, now) : ''}
+                </span>
+              ) : (
+                <>
+                  <span className={success ? 'ok-dot' : undefined} /> {status}
+                </>
+              )}
+            </p>
+          </div>
+          <div className="spacer" />
+          {selected && (
+            <Button
+              icon={<ArrowUpRight size={16} />}
+              onClick={() => void run(() => window.tide.profile(selected.id))}
+            >
+              查看主页
+            </Button>
+          )}
+          <Button loading={!!sync} icon={<RefreshCw size={15} />} onClick={refresh}>
+            {sync ? '正在同步' : '刷新帖文'}
+          </Button>
+        </div>
+        {!many && sources.length > 1 && (
+          <div className="x-accounts" role="group" aria-label="筛选 X 账号">
+            <button aria-pressed={!selected} onClick={() => choose('')}>
+              全部
+            </button>
+            {sources.map((s) => (
+              <button
+                key={s.id}
+                aria-pressed={selected?.id === s.id}
+                title={s.name + (officialX(s.id) ? ' · 官方账号，最高提醒优先级' : '')}
+                onClick={() => choose(s.id)}
+              >
+                {officialX(s.id) && <Zap size={12} fill="currentColor" aria-hidden="true" />}
+                {label(s)}
+                {!!s.error && <i className="x-issue" title={s.error} />}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="twitter-index">
+          <AtSign size={14} />
+          <span>{reminder}。首次同步不提醒，公开主页可能有延迟或漏帖。</span>
+          <button className="link" onClick={() => go('settings', 'notify')}>
+            推送设置
+          </button>
+        </div>
+      </section>
+    </>
+  )
+}
