@@ -1,0 +1,396 @@
+/* Secondary workspaces */
+
+.twitter-work.has-accounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(256px, 25%, 326px);
+  gap: var(--gap);
+  align-items: start;
+}
+.twitter-panel {
+  position: sticky;
+  top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-left: 1px solid var(--border);
+  padding: 6px 0 0 calc(var(--gap) - 5px);
+  max-height: calc(100vh - var(--title) - 40px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.twitter-account {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.twitter-name {
+  min-width: 0;
+  flex: 1;
+}
+.twitter-name .actions {
+  gap: 5px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.twitter-name strong {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--ink);
+  font-weight: 630;
+}
+.twitter-name .actions > span {
+  font-size: 0.75rem;
+  color: var(--sub);
+}
+.twitter-name p {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.45;
+}
+.twitter-name .sw-select {
+  width: 100%;
+  padding: 0;
+}
+.twitter-name .ok-dot {
+  display: inline-block;
+}
+.twitter-index {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 8px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.75;
+  border-top: 1px solid var(--border);
+  padding-top: 13px;
+}
+.twitter-index svg {
+  margin-top: 3px;
+}
+.twitter-index .link {
+  grid-column: 2;
+  justify-self: start;
+}
+.x-tools {
+  display: flex;
+  gap: 7px;
+  flex: none;
+  flex-wrap: wrap;
+}
+.x-tools .sw-button {
+  padding-inline: 9px;
+  font-size: 0.78125rem;
+}
+.x-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+}
+.x-accounts button {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  font-size: 0.84375rem;
+  font-weight: 500;
+  text-align: left;
+  padding: 0 10px;
+  border-radius: 6px;
+  min-width: 0;
+}
+.x-accounts button:hover {
+  background: var(--quiet);
+}
+.x-accounts button[aria-pressed='true'] {
+  background: var(--pale);
+  font-weight: 620;
+  color: var(--on);
+}
+.x-accounts button svg {
+  color: var(--accent);
+}
+.x-accounts small {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-weight: 460;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.x-accounts .x-issue {
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+.view-twitter .tweet-body,
+.view-twitter .story p {
+  max-width: 840px;
+}
+.view-twitter .story .story-body {
+  padding-block: 21px;
+}
+.view-twitter .story-inner {
+  gap: 9px;
+}
+@container body (width<960px) {
+  .twitter-work.has-accounts {
+    grid-template-columns: minmax(0, 1fr) 232px;
+  }
+  .twitter-panel {
+    gap: 10px;
+    padding-left: 13px;
+  }
+  .x-tools .sw-button {
+    padding-inline: 7px;
+  }
+  .x-accounts button {
+    height: 32px;
+  }
+  .view-twitter .story-meta .source-name {
+    max-width: 150px;
+  }
+}
+
+.settings-page .source-card .split {
+  min-width: 0;
+}
+.settings-page .sources-grid .source-stats {
+  min-height: 19px;
+}
+.source-stats .err {
+  white-space: nowrap;
+  display: block;
+  text-overflow: ellipsis;
+  line-height: 16px;
+}
+.source-stats .err svg {
+  display: inline-block;
+  margin-right: 4px;
+}
+.settings-page .settings-head {
+  justify-content: flex-start;
+}
+.settings-page .option-group h2 {
+  font-size: 1.03125rem;
+}
+.settings-page .log-title h2 {
+  font-size: 1.03125rem;
+}
+.settings-page .option strong {
+  font-weight: 600;
+}
+.option-group .option p {
+  color: var(--sub);
+}
+.option-group .option input {
+  max-width: 100%;
+}
+.source-card .source-name-box strong {
+  font-size: 0.90625rem;
+}
+.source-card .source-name-box p {
+  margin-top: 0;
+}
+.settings-page .source-card.disabled {
+  background: transparent;
+}
+.view-settings .option-group .provider-row {
+  padding: 18px 19px;
+}
+.view-alerts .notice-summary {
+  border-radius: 10px;
+  padding: 17px 18px;
+}
+.view-alerts .log {
+  padding-block: 14px;
+}
+.settings-page .explain {
+  background: var(--quiet);
+}
+.view-settings .sheet:has(.option > kbd) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 36px;
+}
+.view-settings .option:has(> kbd) {
+  border-top: none;
+  border-bottom: 1px solid var(--border);
+  gap: 6px;
+}
+.view-settings .option:has(> kbd):nth-last-of-type(-n + 1) {
+  border-bottom: none;
+}
+.settings-page .option > kbd {
+  white-space: nowrap;
+}
+.view-settings .about img {
+  width: 54px;
+  height: 54px;
+}
+@container body (width<920px) {
+  .settings-page .settings-head {
+    gap: 18px;
+  }
+  .pref-tabs {
+    gap: 3px;
+  }
+  .pref-tabs button {
+    padding-inline: 8px;
+    font-size: 0.8125rem;
+    gap: 6px;
+  }
+  .source-tabs .segment [role='tab'] {
+    padding-inline: 8px;
+    font-size: 0.78125rem;
+  }
+  .source-card .source-stats {
+    padding-left: 0;
+  }
+  .settings-page .sources-grid {
+    column-gap: 20px;
+  }
+  .view-settings .sheet:has(.option > kbd) {
+    display: block;
+  }
+}
+
+.titlebar .project-search {
+  width: clamp(218px, 25vw, 420px);
+}
+.project-columns {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--muted-bg);
+  box-shadow: 0 -4px 0 var(--paper);
+  isolation: isolate;
+}
+.project-columns .column-sort {
+  display: inline-flex;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  gap: 3px;
+  white-space: nowrap;
+}
+.column-sort:is(:hover, [aria-pressed='true']) {
+  color: var(--on);
+}
+.project-columns .column-sort svg {
+  opacity: 0.62;
+}
+.project-columns .column-sort[aria-pressed='true'] svg {
+  opacity: 1;
+}
+.project-row .repo-name {
+  font-size: calc(var(--storytitle) + 0.5px);
+}
+.project-row .repo-summary {
+  font-size: var(--normal);
+  color: var(--sub);
+}
+.repo-body .repo-attrs {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.project-main {
+  padding-block: 15px;
+}
+.project-tabs button {
+  font-size: 0.875rem;
+}
+.project-tabs button[aria-pressed='true'] {
+  font-weight: 650;
+}
+.projects-topline .project-sort {
+  min-width: 144px;
+}
+.project-quick button,
+.project-more button {
+  font-size: 0.8125rem;
+}
+.project-foot {
+  border-top-color: var(--divider);
+}
+.repo-tools .icon-btn {
+  width: 30px;
+  height: 30px;
+}
+.projects-list .repo-total {
+  font-weight: 600;
+}
+.view-brief .brief-cover {
+  border-radius: 12px;
+  padding: 20px 25px;
+  background-position: right 42%;
+  min-height: 132px;
+}
+.view-brief .brief-cover h2 {
+  font-size: 25px;
+  letter-spacing: 0;
+  margin: 6px 0;
+}
+.brief-cover .sw-button {
+  color: #fff;
+}
+.brief-list .brief-item {
+  padding-block: 21px;
+  gap: 17px;
+}
+.brief-list .brief-item > strong {
+  font-size: 1.125rem;
+  width: 27px;
+  padding-top: 1px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.brief-list .brief-item h3 {
+  margin: 6px 0;
+}
+.brief-list .brief-item p {
+  -webkit-line-clamp: 2;
+  line-height: 1.75;
+  font-size: var(--small);
+}
+.reader .reader-column {
+  padding-top: clamp(25px, 4vh, 55px);
+}
+.reader .reader-column h2 {
+  font-weight: 660;
+  line-height: 1.42;
+  letter-spacing: -0.3px;
+}
+.reader .reader-column .article-prose {
+  line-height: 1.9;
+}
+.reader .reader-top .index-label {
+  font-variant-numeric: tabular-nums;
+}
+.reader .reader-meta,
+.reader .reader-top {
+  font-size: 0.8125rem;
+}
+.reader .reader-bottom {
+  min-height: 52px;
+  padding-block: 8px;
+}
+.reader .reader-top .read-progress {
+  height: 2px;
+  background: var(--accent);
+}
+.reader .reader-index [aria-current] {
+  background: var(--pale);
+}
+@media (max-width: 1080px) {
+  .titlebar .project-search {
+    width: min(28vw, 260px);
+  }
+  .project-tabs button {
+    font-size: 0.8125rem;
+  }
+}

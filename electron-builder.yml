@@ -1,6 +1,6 @@
 appId: cn.tidenews.reader
-productName: 知潮 AI
-copyright: Copyright © 2026 Tide News
+productName: 巡星 Starwatch
+copyright: Copyright © 2026 Starwatch
 directories:
   output: release
 files:
@@ -17,12 +17,12 @@ compression: normal
 npmRebuild: false
 publish: null
 win:
-  executableName: TideNews
+  executableName: Starwatch
   icon: out/ui/app.ico
   target:
     - target: portable
       arch:
         - x64
 portable:
-  artifactName: 知潮AI.exe
+  artifactName: 巡星Starwatch.exe
   requestExecutionLevel: user

@@ -1,0 +1,295 @@
+[data-slot='switch'] {
+  justify-content: flex-start;
+  gap: 0;
+}
+[data-slot='switch'][data-size='default'] {
+  height: 20px;
+  width: 36px;
+  padding: 1px;
+}
+[data-slot='switch'][data-size='sm'] {
+  height: 16px;
+  width: 28px;
+  padding: 1px;
+}
+[data-slot='switch'][data-size='default'] [data-slot='switch-thumb'] {
+  width: 16px;
+  height: 16px;
+}
+[data-slot='switch'][data-size='sm'] [data-slot='switch-thumb'] {
+  width: 12px;
+  height: 12px;
+}
+[data-slot='switch-thumb'][data-state='checked'] {
+  translate: 100% 0;
+}
+/* The same controls and focus treatment are used in the app, its sheets and the reader. */
+.sw-button {
+  line-height: 1.3;
+  gap: 6px;
+}
+.sw-button svg {
+  width: 15px;
+  height: 15px;
+}
+.sw-button[data-variant='outline'] {
+  border-color: var(--divider);
+}
+.sw-button[data-variant='outline']:hover:not(:disabled) {
+  background: var(--quiet);
+  color: var(--accent);
+  border-color: var(--input-line);
+}
+.sw-button[data-variant='default']:hover:not(:disabled) {
+  background: var(--pressed);
+}
+.sw-button:focus-visible,
+.sw-select:focus-visible,
+[data-slot='input']:focus-visible {
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.sw-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.sw-select[data-slot='select-trigger'] {
+  height: 32px;
+  padding: 0 9px;
+}
+.sw-select[data-size='sm'] {
+  height: 28px;
+}
+.sw-select [data-slot='select-value'] {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  text-align: left;
+}
+.sw-options {
+  max-width: min(460px, calc(100vw - 30px));
+  border: 1px solid var(--divider);
+  box-shadow: var(--shadow);
+  border-radius: 10px;
+}
+.sw-options [data-slot='select-item'],
+[cmdk-item] {
+  cursor: pointer;
+}
+.sw-options [data-slot='select-item'] {
+  line-height: 1.4;
+  min-height: 30px;
+}
+.sw-options [cmdk-input] {
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+.sw-options [cmdk-item] [data-slot='command-shortcut'] {
+  font-size: 0.75rem;
+}
+.sw-options [cmdk-item][aria-selected='true'],
+.sw-options [data-highlighted] {
+  background: var(--muted-bg);
+  color: var(--ink);
+}
+.segment [role='tab'] {
+  color: var(--sub);
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.segment [role='tab'][data-state='active'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.segment [role='tab']:hover {
+  color: var(--on);
+}
+.input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+.input-eye,
+.input-suffix {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  right: 10px;
+  color: var(--sub);
+  font-size: 0.75rem;
+}
+.input-eye {
+  min-width: 28px;
+  height: 28px;
+  right: 3px;
+  border-radius: 4px;
+}
+.input-eye:hover {
+  color: var(--primary);
+  background: var(--soft);
+}
+.input-suffix {
+  pointer-events: none;
+}
+[data-slot='dialog-overlay'] {
+  background: rgba(12, 22, 44, 0.31);
+  backdrop-filter: blur(3px);
+}
+[data-theme='dark'] [data-slot='dialog-overlay'] {
+  background: rgba(2, 6, 14, 0.58);
+}
+.sw-dialog {
+  background: var(--popover);
+  border-color: var(--border);
+  max-height: calc(100dvh - 48px);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  color: var(--primary);
+}
+.sw-dialog .dialog-heading {
+  padding: 20px 52px 0 22px;
+  flex: none;
+  text-align: left;
+}
+.dialog-title {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.dialog-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 17px 22px 20px;
+  user-select: text;
+}
+.dialog-actions {
+  flex-shrink: 0;
+  align-items: center;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+}
+.dialog-actions:empty {
+  display: none;
+}
+.dialog-body .radio-stack label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 28px;
+  cursor: pointer;
+}
+.sw-dialog button[data-slot='dialog-close'] {
+  right: 14px;
+  top: 14px;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--sub);
+}
+.sw-dialog button[data-slot='dialog-close']:hover {
+  background: var(--soft);
+}
+[role='dialog'],
+[cmdk-root],
+[role='menu'],
+[role='listbox'],
+[data-sonner-toaster] {
+  -webkit-app-region: no-drag;
+}
+[data-slot='tooltip-content'] {
+  font-family: var(--ui);
+  font-size: 0.75rem;
+  color: var(--paper);
+  background: var(--ink);
+  padding: 5px 9px;
+}
+[data-sonner-toaster] .sw-toast {
+  font-family: var(--ui);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  border-radius: 10px;
+  gap: 10px;
+  padding: 12px 16px;
+  color: var(--primary);
+  background: var(--popover);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+.sw-toast[data-type='success'] [data-icon] {
+  color: var(--green);
+}
+.sw-toast[data-type='error'] [data-icon] {
+  color: var(--danger);
+}
+[data-sonner-toaster] [data-content] {
+  overflow-wrap: anywhere;
+}
+.reading-layer {
+  overflow: hidden;
+}
+.reading-layer[data-state='open'] {
+  animation: read-in 0.18s var(--ease);
+}
+@keyframes read-in {
+  from {
+    opacity: 0.3;
+    transform: translateY(4px);
+  }
+}
+.figure-button {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  cursor: zoom-in;
+  max-width: 100%;
+  margin: auto;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.figure-cover {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 5px;
+  padding: 5px 10px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font: 12px var(--ui);
+  opacity: 0;
+  transition: opacity var(--speed);
+}
+.figure-button:is(:hover, :focus-visible) .figure-cover {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+html[data-motion='no'] *,
+html[data-motion='no'] *::before,
+html[data-motion='no'] *::after {
+  transition-duration: 0s !important;
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}

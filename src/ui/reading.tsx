@@ -1,11 +1,17 @@
 import { AddTwitter, TwitterPanel } from './twitter'
-import { officialProduct, officialX } from '../shared/official'
+import { officialProduct, officialX, xIndex } from '../shared/official'
 import { overviewItems, recommend } from '../shared/overview'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
-import { App as AntApp, Button, Popover, Segmented, Select, Switch } from 'antd'
+import { useDialogs, Button, Popover, Segmented, Select, Switch } from './controls'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowRight,
+  BadgeCheck,
+  Rows2,
+  Rows3,
+  PanelRight,
+  EyeOff,
+  Eye,
   BellRing,
   Bookmark,
   BookOpenText,
@@ -31,6 +37,7 @@ import {
 } from 'lucide-react'
 import {
   DAY,
+  ago,
   TOPICS,
   timeLabel,
   clip,
@@ -55,6 +62,8 @@ import {
   Header,
   IconBtn,
   Info,
+  SourceIcon,
+  usePageState,
   Photo,
   Save,
   SyncHint,
@@ -67,7 +76,7 @@ import {
 
 function Cover({ slides }: { slides: Cluster[] }) {
   const { now, read } = useDesk()
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = usePageState('hero', 0)
   const current = index % Math.max(1, slides.length)
   const s = slides[current]
   if (!s) return null
@@ -75,92 +84,102 @@ function Cover({ slides }: { slides: Cluster[] }) {
     setIndex((current + n + slides.length) % slides.length)
   }
   return (
-    <div
-      className="hero"
-      aria-label="焦点报道"
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft') advance(-1)
-        if (e.key === 'ArrowRight') advance(1)
-      }}
-    >
-      <AnimatePresence initial={false}>
-        <motion.div
-          key={current}
-          className="hero-visual"
-          initial={{ opacity: 0.2, scale: 1.035 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.46, ease }}
-        >
-          <img alt="" src={['wave', 'blue', 'gold'][current % 3] + '.webp'} />
-        </motion.div>
-      </AnimatePresence>
-      <button
-        data-story={s.id}
-        data-source={s.source}
-        className="hero-open"
-        onClick={() => read(s, slides)}
-        aria-label={'阅读焦点 · ' + titleOf(s)}
+    <section className="headlines" aria-label="焦点报道">
+      <div
+        className="hero"
+        aria-label="焦点报道"
+        onKeyDown={(e) => {
+          if (e.altKey) return
+          if (e.key === 'ArrowLeft') advance(-1)
+          if (e.key === 'ArrowRight') advance(1)
+        }}
       >
-        <span className="focus-label">
-          <Zap size={14} fill="currentColor" strokeWidth={2} />
-          {officialX(s.source)
-            ? 'X 官方动态'
-            : s.source.startsWith('x-')
-              ? 'X 关注'
-              : officialProduct(s)
-                ? '官方更新'
-                : '焦点报道'}
-        </span>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={s.id}
-            className="hero-text"
-            initial={{ opacity: 0, x: 9 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-            transition={{ duration: 0.16, ease }}
-          >
-            <h2 className={titleOf(s).length > (isChinese(titleOf(s)) ? 28 : 53) ? 'long' : ''}>
-              {titleOf(s)}
-            </h2>
-            <div className="hero-meta">
-              {s.sourceName}
-              <i />
-              {timeLabel(s, now)}
-              {uniqueSources(s) > 1 && (
-                <>
-                  <i />
-                  {uniqueSources(s)} 家来源
-                </>
-              )}
-            </div>
-          </motion.div>
-        </AnimatePresence>
-      </button>
-      <div className="pager">
-        {slides.map((entry, i) => (
-          <button
-            aria-label={'焦点报道 ' + (i + 1)}
-            key={entry.id}
-            aria-pressed={current === i}
-            onClick={() => setIndex(i)}
-          >
-            <span />
-          </button>
-        ))}
+        <div className="hero-visual">
+          <img alt="" src="orbit.webp" />
+        </div>
+        <button
+          data-story={s.id}
+          data-source={s.source}
+          className="hero-open"
+          onClick={() => read(s, slides)}
+          aria-label={'阅读焦点 · ' + titleOf(s)}
+        >
+          <span className="focus-label">
+            <Zap size={14} fill="currentColor" strokeWidth={2} />
+            {officialX(s.source)
+              ? 'X 官方动态'
+              : s.source.startsWith('x-')
+                ? 'X 关注'
+                : officialProduct(s)
+                  ? '官方更新'
+                  : '焦点报道'}
+          </span>
+          <AnimatePresence initial={false}>
+            <motion.div
+              key={s.id}
+              className="hero-text"
+              initial={{ opacity: 0, x: 9 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.16, ease }}
+            >
+              <h2 className={titleOf(s).length > (isChinese(titleOf(s)) ? 28 : 53) ? 'long' : ''}>
+                {titleOf(s)}
+              </h2>
+              <div className="hero-meta">
+                <span className="truncate">{s.sourceName}</span>
+                <i />
+                {timeLabel(s, now)}
+                {uniqueSources(s) > 1 && (
+                  <>
+                    <i />
+                    {uniqueSources(s)} 家来源
+                  </>
+                )}
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </button>
+        <div className="pager">
+          {slides.map((entry, i) => (
+            <button
+              aria-label={'焦点报道 ' + (i + 1)}
+              key={entry.id}
+              aria-pressed={current === i}
+              onClick={() => setIndex(i)}
+            >
+              <span />
+            </button>
+          ))}
+        </div>
+        {slides.length > 1 && (
+          <div className="slide-btns">
+            <button aria-label="上一条焦点" onClick={() => advance(-1)}>
+              <ChevronLeft size={17} />
+            </button>
+            <button aria-label="下一条焦点" onClick={() => advance(1)}>
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        )}
       </div>
       {slides.length > 1 && (
-        <div className="slide-btns">
-          <button aria-label="上一条焦点" onClick={() => advance(-1)}>
-            <ChevronLeft size={17} />
-          </button>
-          <button aria-label="下一条焦点" onClick={() => advance(1)}>
-            <ChevronRight size={17} />
-          </button>
+        <div className="other-headlines">
+          {slides.map((entry, i) =>
+            i === current ? null : (
+              <button key={entry.id} onClick={() => read(entry, slides)} title={titleOf(entry)}>
+                <span className="short-source">
+                  <SourceIcon id={entry.source} name={entry.sourceName} size={15} />
+                  {xIndex.get(entry.source)?.name || entry.sourceName}
+                  <span>{timeLabel(entry, now)}</span>
+                </span>
+                <strong>{titleOf(entry)}</strong>
+              </button>
+            )
+          )}
         </div>
       )}
-    </div>
+    </section>
   )
 }
 function Trend({ points, index }: { points: number[]; index: number }) {
@@ -197,7 +216,7 @@ function Trend({ points, index }: { points: number[]; index: number }) {
 }
 function Trends() {
   const { items, search, now } = useDesk()
-  const [period, setPeriod] = useState(3)
+  const [period, setPeriod] = usePageState('period', 3)
   const list = useMemo(() => {
     const map = new Map<string, { total: number; values: number[] }>()
     for (const s of items) {
@@ -252,6 +271,65 @@ function Trends() {
     </aside>
   )
 }
+function WatchList() {
+  const { data, prefs, viewAccount, now, go } = useDesk()
+  const accounts = useMemo(
+    () =>
+      data.sources
+        .filter((s) => s.group === 'twitter' && s.enabled)
+        .map((source) => {
+          const posts = data.entries.filter(
+            (item) => item.source === source.id && !matches(item, prefs.blocked)
+          )
+          const latest = posts.reduce((max, s) => Math.max(max, s.published), 0)
+          const unread = posts.filter((x) => !x.readAt).length
+          return {
+            source,
+            name: xIndex.get(source.id)?.name || source.name,
+            latest,
+            unread,
+            priority: !!officialX(source.id)
+          }
+        })
+        .sort((a, b) => Number(b.priority) - Number(a.priority) || b.latest - a.latest)
+        .slice(0, 6),
+    [data, prefs.blocked]
+  )
+  if (!accounts.length) return null
+  return (
+    <aside className="watch-list">
+      <div className="panel-head">
+        <h2>
+          <SourceIcon id="x-watch" name="X" size={18} />X 关注
+        </h2>
+        <button onClick={() => go('twitter')}>
+          全部
+          <ChevronRight size={14} />
+        </button>
+      </div>
+      {accounts.map(({ source, name, latest, unread, priority }) => (
+        <button
+          key={source.id}
+          className={cx('account-line', unread > 0 && 'has-posts', !!source.error && 'has-error')}
+          aria-label={'查看 ' + name + ' 的 X 帖文'}
+          title={
+            source.name +
+            (source.error ? ' · ' + source.error : latest ? ' · 最新帖文 ' + ago(latest, now) : ' · 暂无帖文')
+          }
+          onClick={() => viewAccount(source.id)}
+        >
+          <span className="truncate">{name}</span>
+          {priority && <BadgeCheck aria-label="官方账号" className="verified" size={15} />}
+          <span className="flex-1" />
+          <time>{latest ? ago(latest, now) : source.error ? '同步失败' : '暂无'}</time>
+          <span className="unread-n" aria-label={unread + ' 条未读'}>
+            {unread || '–'}
+          </span>
+        </button>
+      ))}
+    </aside>
+  )
+}
 function Rail() {
   const { now, items, go, read } = useDesk()
   const list = items
@@ -301,22 +379,34 @@ function Rail() {
   )
 }
 const issueKinds = ['版本发布', '代码合并', '研究项目']
-function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boolean; slides?: Cluster[] }) {
+function Filters({
+  base,
+  home = false,
+  slides,
+  scope
+}: {
+  base: Cluster[]
+  scope?: string
+  home?: boolean
+  slides?: Cluster[]
+}) {
   const { page, mark, prefs, read, notify, now } = useDesk()
-  const { modal } = AntApp.useApp()
+  const modal = useDialogs()
   const twitter = page === 'twitter'
   const tabs = twitter
     ? ['最新', '未读']
     : home
       ? ['推荐', 'X 动态', '官方更新', '最新', '未读']
       : ['最新', '未读', '推荐']
-  const [order, setOrder] = useState(tabs[0])
-  const [source, setSource] = useState(''),
-    [category, setCategory] = useState(''),
-    [lang, setLang] = useState(''),
-    [high, setHigh] = useState(false)
+  const [dense, setDense] = useState(() => localStorage.getItem('starwatch.density') === 'compact')
+  const key = twitter ? 'posts:' + scope + ':' : 'feed:'
+  const [order, setOrder] = usePageState(key + 'order', tabs[0])
+  const [source, setSource] = usePageState(key + 'source', ''),
+    [category, setCategory] = usePageState(key + 'category', ''),
+    [lang, setLang] = usePageState(key + 'lang', ''),
+    [high, setHigh] = usePageState(key + 'high', false)
   const [show, setShow] = useState(false),
-    [limit, setLimit] = useState(22)
+    [limit, setLimit] = usePageState(key + 'limit', 22)
   const sources = useMemo(
     () =>
       [...new Map(base.flatMap(members).map((s) => [s.source, s.sourceName]))].sort((a, b) =>
@@ -361,9 +451,56 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
     return [...pool].sort((a, b) => b.published - a.published)
   }, [base, source, category, lang, high, order, prefs, page, now, home, slides])
   const count = Number(!!source) + Number(!!category) + Number(!!lang) + Number(high)
+  const filterKey = JSON.stringify([source, category, lang, high, order])
+  const lastFilter = useRef(filterKey)
+  const listRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    setLimit(22)
-  }, [source, category, lang, high, order])
+    if (lastFilter.current !== filterKey) {
+      lastFilter.current = filterKey
+      setLimit(22)
+      if (listRef.current && listRef.current.getBoundingClientRect().top < 100)
+        listRef.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [filterKey, setLimit])
+  useEffect(() => {
+    const move = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.isComposing ||
+        event.defaultPrevented ||
+        document.querySelector(
+          '[role=dialog][data-state=open], [data-slot=popover-content], [data-slot=select-content]'
+        ) ||
+        (event.target instanceof HTMLElement && event.target.closest('input,textarea,[contenteditable=true]'))
+      )
+        return
+      const body = (event.target as HTMLElement)?.closest?.('.story-body')
+      const direction =
+        event.key === 'j' || (body && event.key === 'ArrowDown')
+          ? 1
+          : event.key === 'k' || (body && event.key === 'ArrowUp')
+            ? -1
+            : 0
+      const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>('.story-body') || [])
+      if (!direction || !rows.length) return
+      const index = rows.indexOf(body as HTMLElement)
+      const next =
+        index < 0
+          ? Math.max(
+              0,
+              rows.findIndex((r) => r.getBoundingClientRect().bottom > 114)
+            )
+          : Math.max(0, Math.min(rows.length - 1, index + direction))
+      event.preventDefault()
+      rows[next].focus({ preventScroll: true })
+      rows[next].scrollIntoView({ block: 'nearest' })
+    }
+    window.addEventListener('keydown', move)
+    return () => window.removeEventListener('keydown', move)
+  }, [])
   const unread = selected.filter((s) => !s.readAt)
   const reset = () => {
     setSource('')
@@ -385,7 +522,7 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
         <Select
           value={source}
           onChange={setSource}
-          showSearch={{ optionFilterProp: 'label' }}
+          showSearch
           options={[
             { value: '', label: '全部来源' },
             ...sources.map(([id, name]) => ({ value: id, label: name }))
@@ -418,7 +555,7 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
         <span>仅看重要报道（≥ {prefs.threshold}）</span>
         <Switch size="small" checked={high} onChange={setHigh} />
       </div>
-      <Button type="primary" onClick={() => setShow(false)}>
+      <Button variant="default" onClick={() => setShow(false)}>
         查看 {selected.length} 条报道
       </Button>
     </div>
@@ -452,6 +589,16 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
           </div>
         )}
         <div className="actions">
+          <IconBtn
+            label={dense ? '显示摘要和图片' : '切换紧凑列表'}
+            aria-pressed={dense}
+            onClick={() => {
+              localStorage.setItem('starwatch.density', dense ? 'detail' : 'compact')
+              setDense(!dense)
+            }}
+          >
+            {dense ? <Rows2 size={16} /> : <Rows3 size={16} />}
+          </IconBtn>
           {!!unread.length && page !== 'saved' && (
             <IconBtn
               label="将此列表全部标为已读"
@@ -474,11 +621,9 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
           {!twitter && (
             <Popover
               content={filterPanel}
-              trigger="click"
+
               open={show}
               onOpenChange={setShow}
-              placement="bottomRight"
-              arrow={false}
             >
               <button className={cx('filter-trigger', !!count && 'active')} aria-label="筛选新闻">
                 <SlidersHorizontal size={15} />
@@ -496,7 +641,11 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
         />
       ) : (
         <>
-          <div className={cx('news-list', !home && 'wide')}>
+          <div
+            ref={listRef}
+            className={cx('news-list', !home && 'wide', dense && 'dense')}
+            data-density={dense ? 'compact' : 'detail'}
+          >
             {selected.slice(0, limit).map((s, i) => {
               const summary = summaryOf(s),
                 post = s.source.startsWith('x-'),
@@ -561,6 +710,17 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
                             </span>
                           )}
                           {watched && <span className="follow-match">关注</span>}
+                          {n > 1 && (
+                            <span
+                              className="related-hint"
+                              title={members(s)
+                                .map((m) => m.sourceName)
+                                .join('、')}
+                            >
+                              <Layers3 size={12} />
+                              {n} 家来源
+                            </span>
+                          )}
                         </div>
                         {post && !s.translated && !s.xArticle ? (
                           <h3 className="tweet-body">{s.summary || s.title}</h3>
@@ -574,7 +734,7 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
                               )}
                               {titleOf(s)}
                             </h3>
-                            {summary && summary !== titleOf(s) && (
+                            {!dense && summary && summary !== titleOf(s) && (
                               <p>
                                 {s.xArticle && summary.startsWith(s.title)
                                   ? summary.slice(s.title.length).trim()
@@ -583,14 +743,8 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
                             )}
                           </>
                         )}
-                        {n > 1 && (
-                          <span className="related-hint">
-                            <Layers3 size={13} />
-                            {n} 家来源报道
-                          </span>
-                        )}
                       </div>
-                      <Photo s={s} />
+                      {!dense && <Photo s={s} />}
                     </button>
                     <Save s={s} />
                   </article>
@@ -612,7 +766,7 @@ function Filters({ base, home = false, slides }: { base: Cluster[]; home?: boole
 }
 export function TwitterPage() {
   const { data, prefs, go, sync } = useDesk()
-  const [id, setId] = useState('')
+  const [id, setId] = usePageState('twitter', '')
   const sources = useMemo(
     () => data.sources.filter((s) => s.enabled && s.group === 'twitter'),
     [data.sources]
@@ -635,41 +789,56 @@ export function TwitterPage() {
         </Button>
         <AddTwitter />
       </Header>
-      {!!sources.length && <TwitterPanel sources={sources} selected={selected} choose={setId} />}
-      {list.length ? (
-        <div className="single-column">
-          <Filters key={selected?.id || 'all'} base={list} />
+      <div className={cx('twitter-work', !!sources.length && 'has-accounts')}>
+        <div className="min-w-0">
+          {list.length ? (
+            <div className="single-column">
+              <Filters key={selected?.id || 'all'} base={list} scope={selected?.id || 'all'} />
+            </div>
+          ) : (
+            <Empty
+              title={
+                !sources.length
+                  ? '暂无已开启的关注账号'
+                  : messages.length
+                    ? '帖文已被关键词屏蔽'
+                    : sync
+                      ? '正在同步帖文'
+                      : '暂无公开帖文'
+              }
+              desc={
+                !sources.length
+                  ? '添加关注或在订阅源开启账号。'
+                  : messages.length
+                    ? '可在阅读设置里调整屏蔽关键词。'
+                    : '已收录的帖文会在这里按时间排列。'
+              }
+              action={
+                <Button onClick={() => (messages.length ? go('settings') : manage)}>
+                  {messages.length ? '阅读设置' : '管理账号'}
+                </Button>
+              }
+            />
+          )}
         </div>
-      ) : (
-        <Empty
-          title={
-            !sources.length
-              ? '暂无已开启的关注账号'
-              : messages.length
-                ? '帖文已被关键词屏蔽'
-                : sync
-                  ? '正在同步帖文'
-                  : '暂无公开帖文'
-          }
-          desc={
-            !sources.length
-              ? '添加关注或在订阅源开启账号。'
-              : messages.length
-                ? '可在阅读设置里调整屏蔽关键词。'
-                : '已收录的帖文会在这里按时间排列。'
-          }
-          action={
-            <Button onClick={() => (messages.length ? go('settings') : manage)}>
-              {messages.length ? '阅读设置' : '管理账号'}
-            </Button>
-          }
-        />
-      )}
+        {!!sources.length && (
+          <TwitterPanel
+            sources={sources}
+            selected={selected}
+            choose={(id) => {
+              setId(id)
+              document.getElementById('news-body')?.scrollTo({ top: 0 })
+            }}
+          />
+        )}
+      </div>
     </>
   )
 }
 export function Home() {
   const { items, now, prefs, go, sync, refresh } = useDesk()
+  const [cover, setCover] = useState(() => localStorage.getItem('starwatch.hideCover') !== '1')
+  const [rail, setRail] = useState(() => localStorage.getItem('starwatch.hideRail') !== '1')
   const slides = useMemo(() => {
     const pool = overviewItems(items, now)
     const fresh = pool.filter((s) => s.published > now - 3 * DAY && s.published <= now + 60000)
@@ -678,6 +847,30 @@ export function Home() {
   return (
     <>
       <Header title="今日速览" sub={dateLabel(now, true)}>
+        {!!items.length && (
+          <>
+            <IconBtn
+              label={cover ? '隐藏焦点报道' : '显示焦点报道'}
+              onClick={() => {
+                setCover(!cover)
+                localStorage.setItem('starwatch.hideCover', cover ? '1' : '0')
+              }}
+            >
+              {cover ? <EyeOff size={16} /> : <Eye size={16} />}
+            </IconBtn>
+            <IconBtn
+              label={rail ? '收起右栏' : '展开右栏'}
+              aria-pressed={rail}
+              onClick={() => {
+                setRail(!rail)
+                localStorage.setItem('starwatch.hideRail', rail ? '1' : '0')
+              }}
+            >
+              <PanelRight size={16} />
+            </IconBtn>
+            <span className="divider" />
+          </>
+        )}
         <Button className="brief-link" icon={<Sunrise size={16} />} onClick={() => go('brief')}>
           阅读早报
           <ChevronRight size={14} />
@@ -693,7 +886,7 @@ export function Home() {
             !sync && (
               <div className="actions">
                 <Button onClick={() => go('sources')}>订阅源</Button>
-                <Button type="primary" onClick={refresh}>
+                <Button variant="default" onClick={refresh}>
                   重新同步
                 </Button>
               </div>
@@ -701,13 +894,20 @@ export function Home() {
           }
         />
       ) : (
-        <div className="home-grid">
-          <Cover slides={slides} />
-          <Trends />
-          <section className="stream">
-            <Filters base={items} slides={slides} home />
-          </section>
-          <Rail />
+        <div className={cx('home-grid', !rail && 'reading-only')}>
+          <div className="home-main">
+            {cover && <Cover slides={slides} />}
+            <section className="stream">
+              <Filters base={items} slides={cover ? slides : undefined} home />
+            </section>
+          </div>
+          {rail && (
+            <div className="home-rail">
+              <WatchList />
+              <Trends />
+              <Rail />
+            </div>
+          )}
         </div>
       )}
     </>
@@ -715,7 +915,7 @@ export function Home() {
 }
 export function NewsPage({ query }: { query: string }) {
   const { items, data, page, prefs, go, update, search, run, reload } = useDesk()
-  const { modal } = AntApp.useApp()
+  const modal = useDialogs()
   const [word, setWord] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const list = useMemo(() => {
@@ -817,7 +1017,7 @@ export function NewsPage({ query }: { query: string }) {
               }}
             />
             <Button
-              type="primary"
+              variant="default"
               disabled={!word.trim() || prefs.watches.length >= 40}
               onClick={() => void add(word)}
             >
@@ -895,7 +1095,7 @@ export function NewsPage({ query }: { query: string }) {
 
 export function Brief() {
   const { items, prefs, now, read, share, go, data } = useDesk()
-  const [type, setType] = useState<Edition>('morning')
+  const [type, setType] = usePageState<Edition>('edition', 'morning')
   const brief = useMemo(() => digest(type, items, now, prefs), [type, items, now, prefs])
   const week = type === 'weekly'
   const updated = data.lastSync || data.offlineSeed
@@ -922,7 +1122,7 @@ export function Brief() {
           disabled={!brief.items.length}
           onClick={() => share({ kind: type, label: brief.headline })}
           icon={<Send size={14} />}
-          type="primary"
+          variant="default"
         >
           发送到手机
         </Button>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { App as AntApp, Select } from 'antd'
+import { useDialogs, Select } from './controls'
 import { ShieldOff, Undo2, X } from 'lucide-react'
 import { filterReason, norm, titleOf, type Story } from '../shared/model'
 import { useDesk } from './common'
@@ -25,7 +25,7 @@ const publisher = (s: Story) => s.publisher || s.sourceName
 
 export function PublisherAction({ s }: { s: Story }) {
   const { data } = useDesk()
-  const { modal } = AntApp.useApp()
+  const modal = useDialogs()
   const { isMuted, change } = useMute()
   const name = publisher(s)
   const src = data.sources.find((src) => src.id === s.source)
@@ -67,7 +67,7 @@ export function PublisherSettings() {
   return (
     <>
       <Select
-        showSearch={{ optionFilterProp: 'label' }}
+        showSearch
         aria-label="选择要屏蔽的发布方"
         value={null}
         placeholder="搜索已收录的发布方"

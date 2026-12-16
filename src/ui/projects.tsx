@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, Input, Modal, Select, Tooltip } from 'antd'
+import { Button, Input, Modal, Select, Tooltip } from './controls'
 import { motion } from 'motion/react'
 import {
   ArrowDownWideNarrow,
+  ArrowDown,
+  ArrowUp,
+  ChevronsUpDown,
   ArrowUpRight,
   Bookmark,
   BookMarked,
@@ -51,7 +54,7 @@ import {
   type Mode,
   type Preset
 } from '../shared/discovery'
-import { Header, Copy, IconBtn, Empty, useDesk, cx, ease, errText } from './common'
+import { Header, Copy, IconBtn, Empty, useDesk, usePageState, cx, ease, errText } from './common'
 
 const number = (value: number) => value.toLocaleString('en-US')
 const gainText = (v: number) => (v > 0 ? '+' : '') + number(v)
@@ -218,7 +221,7 @@ function ProjectInfo({
     <Modal
       className="project-modal"
       open
-      centered
+
       title={
         <div className="project-modal-title">
           <GitBranch size={18} />
@@ -235,7 +238,7 @@ function ProjectInfo({
           <span className="spacer" />
           <Copy value={projectUrl(p.repo)} />
           <Button
-            type="primary"
+            variant="default"
             icon={<ExternalLink size={15} />}
             onClick={() => void run(() => window.tide.openProject(p.repo))}
           >
@@ -493,9 +496,7 @@ function FilterControls({
         </div>
         <Select
           mode="multiple"
-          maxTagCount={1}
-          maxTagTextLength={12}
-          allowClear
+
           placeholder="全部语言"
           aria-label="按编程语言筛选"
           className="project-lang"
@@ -504,7 +505,6 @@ function FilterControls({
           value={q.languages}
           onChange={(languages) => on({ languages })}
           popupMatchSelectWidth={217}
-          virtual={false}
         />
         <Button
           aria-expanded={open}
@@ -532,7 +532,7 @@ function FilterControls({
               className="project-created"
               value={q.created || 0}
               options={timeOptions}
-              virtual={false}
+
               onChange={(v) => on({ created: v || undefined })}
             />
           </div>
@@ -543,7 +543,7 @@ function FilterControls({
               className="project-pushed"
               value={q.pushed || 0}
               options={timeOptions}
-              virtual={false}
+
               onChange={(v) => on({ pushed: v || undefined })}
             />
           </div>
@@ -555,7 +555,7 @@ function FilterControls({
               value={q.license}
               options={licenses}
               popupMatchSelectWidth={190}
-              virtual={false}
+
               onChange={(license) => on({ license })}
             />
           </div>
@@ -569,7 +569,7 @@ function FilterControls({
                 { value: '', label: '全部类型' },
                 ...projectTypes.map((value) => ({ value, label: value }))
               ]}
-              virtual={false}
+
               onChange={(kind) => on({ kind })}
             />
           </div>
@@ -598,14 +598,14 @@ function FilterControls({
 
 type Online = { filters: Filters; notice?: string; result?: ProjectBook['search'] }
 export function GitHubPage() {
-  const { now, notify, prefs } = useDesk()
+  const { now, notify, prefs, memory } = useDesk()
   const [book, assign] = useState<ProjectBook>(emptyBook)
   const [busy, setBusy] = useState(false),
     [issue, setIssue] = useState('')
-  const [mode, setMode] = useState<Mode>('discover')
-  const [q, setFilters] = useState<Filters>(() => defaultsFor('discover'))
-  const [advanced, showMore] = useState(false)
-  const [page, move] = useState(1)
+  const [mode, setMode] = usePageState<Mode>('project-mode', 'discover')
+  const [q, setFilters] = usePageState<Filters>('project-filters', defaultsFor('discover'))
+  const [advanced, showMore] = usePageState('project-advanced', false)
+  const [page, move] = usePageState('project-page', 1)
   const [size, setSize] = useState(() => {
     const v = Number(localStorage.getItem(sizeKey))
     return sizes.includes(v) ? v : sizes[0]
@@ -663,7 +663,13 @@ export function GitHubPage() {
         void refresh()
         return
       }
-      if (e.ctrlKey && e.key.toLowerCase() === 'k' && !document.querySelector('.ant-modal-mask')) {
+      if (
+        e.ctrlKey &&
+        e.key.toLowerCase() === 'k' &&
+        !document.querySelector(
+          '[data-slot="dialog-content"][data-state="open"], [data-slot="popover-content"], [data-slot="select-content"]'
+        )
+      ) {
         e.preventDefault()
         search.current?.focus()
         search.current?.select()
@@ -701,9 +707,22 @@ export function GitHubPage() {
       void refresh(false)
     }
   }, [today, book.asOf, book.updated, now, refresh])
+  const before = useRef({ q, mode, page, size })
   useEffect(() => {
-    document.getElementById('news-body')?.scrollTo(0, 0)
-  }, [q, mode, page, size])
+    const frame = document.getElementById('news-body')
+    if (!frame) return
+    const prev = before.current
+    if (prev.q !== q || prev.mode !== mode || prev.page !== page || prev.size !== size) {
+      frame.scrollTop = 0
+      memory.set('table-top', 0)
+      before.current = { q, mode, page, size }
+    }
+    if (!book.asOf) return
+    frame.scrollTop = Number(memory.get('table-top') || 0)
+    const save = () => memory.set('table-top', frame.scrollTop)
+    frame.addEventListener('scroll', save, { passive: true })
+    return () => frame.removeEventListener('scroll', save)
+  }, [q, mode, page, size, book.asOf, memory])
   const bookmarks = useMemo(() => new Set(book.saved.map((p) => p.repo)), [book.saved])
   async function toggle(p: Project) {
     const adding = !bookmarks.has(p.repo)
@@ -881,7 +900,7 @@ export function GitHubPage() {
           <Tooltip title="按当前关键词和条件查询 GitHub 公开仓库。数据合并到本机，综合排序会优先展示本批匹配项。">
             <Button
               className="project-fetch"
-              type="primary"
+              variant="default"
               loading={loading}
               icon={<CloudDownload size={16} />}
               aria-label="从 GitHub 搜索"
@@ -929,7 +948,6 @@ export function GitHubPage() {
           </div>
           <span className="spacer" />
           <Select
-            virtual={false}
             aria-label="项目排序"
             className="project-sort"
             variant="borderless"
@@ -1042,12 +1060,40 @@ export function GitHubPage() {
           {byStars ? (
             <>
               <span className="repo-spark">星数趋势</span>
-              <span>{sort === 'rate' ? '14 天涨幅' : '14 天净增'}</span>
+              <button
+                className="column-sort"
+                title="切换净增星数和涨幅排序"
+                onClick={() => update({ sort: sort === 'gain' ? 'rate' : 'gain' })}
+              >
+                {sort === 'rate' ? '14 天涨幅' : '14 天净增'}
+                {sort === 'rate' || sort === 'gain' ? <ArrowDown size={13} /> : <ChevronsUpDown size={13} />}
+              </button>
             </>
           ) : (
-            <span>代码更新</span>
+            <button
+              className="column-sort"
+              aria-pressed={sort === 'updated'}
+              title="按最近代码更新排序"
+              onClick={() => update({ sort: 'updated' })}
+            >
+              代码更新{sort === 'updated' ? <ArrowDown size={13} /> : <ChevronsUpDown size={13} />}
+            </button>
           )}
-          <span>累计星数</span>
+          <button
+            className="column-sort"
+            aria-pressed={sort === 'stars' || sort === 'asc'}
+            title={sort === 'stars' ? '按星数从低到高排序' : '按星数从高到低排序'}
+            onClick={() => update({ sort: sort === 'stars' ? 'asc' : 'stars' })}
+          >
+            累计星数
+            {sort === 'stars' ? (
+              <ArrowDown size={13} />
+            ) : sort === 'asc' ? (
+              <ArrowUp size={13} />
+            ) : (
+              <ChevronsUpDown size={13} />
+            )}
+          </button>
           <span>操作</span>
         </div>
         <motion.div
@@ -1111,7 +1157,7 @@ export function GitHubPage() {
             className="project-page-size"
             aria-label="每页项目数"
             variant="borderless"
-            virtual={false}
+
             value={size}
             options={sizes.map((value) => ({ value, label: value + ' 条/页' }))}
             onChange={(n) => {
@@ -1142,7 +1188,7 @@ export function GitHubPage() {
       {name !== null && (
         <Modal
           open
-          centered
+
           width={410}
           title="保存常用筛选"
           okText="确认保存"

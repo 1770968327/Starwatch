@@ -1,23 +1,9 @@
-.reading-layer .ant-drawer-content-wrapper {
-  width: 100% !important;
-  max-width: none;
-  box-shadow: none !important;
-  transition: opacity 0.18s ease !important;
-  transform: none !important;
-}
-.reading-layer .ant-drawer-content-wrapper.ant-drawer-content-wrapper-hidden {
-  pointer-events: none;
-}
 .reader {
   --column: min(820px, calc(100vw - 120px));
-  --normal: 17px;
-  --small: 14px;
+  --normal: var(--reader-size);
+  --small: calc(14px + (var(--reader-size) - 17px) / 3);
   --pad: clamp(24px, 3vw, 64px);
   font-family: var(--ui);
-}
-.reader.large-font {
-  --normal: 20px;
-  --small: 15px;
 }
 .reader .reader-scroll {
   padding: 0 0 56px;
@@ -74,7 +60,7 @@
   margin: 0 7px;
 }
 .reader-back {
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--sub);
   font-weight: 550;
   gap: 9px;
@@ -85,7 +71,7 @@
   color: var(--on);
 }
 .reader-back kbd {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--muted);
   padding-inline: 6px;
 }
@@ -99,14 +85,14 @@
 }
 .reader .reader-meta {
   gap: 16px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .reading-time,
 .reading-percent {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 .reading-percent {
@@ -146,17 +132,17 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--sub);
 }
 .reader .summary-title h3 small {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   color: var(--muted);
 }
 .reader-note {
-  font-size: 14px;
+  font-size: 0.875rem;
   margin: 8px 0 16px;
   line-height: 1.8;
   color: var(--sub);
@@ -174,7 +160,7 @@
   align-items: center;
   gap: 6px;
   color: var(--on);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .reader-ai .local-note {
   display: flex;
@@ -185,10 +171,10 @@
   color: var(--sub);
   padding-top: 10px;
   margin-top: 12px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .reader-ai .link {
-  font-size: 12px;
+  font-size: 0.75rem;
   flex-shrink: 0;
 }
 .reader-ai p {
@@ -289,7 +275,7 @@
 .reader .related p {
   line-height: 1.65;
   margin: 8px 0 0;
-  font-size: 16px;
+  font-size: 1rem;
 }
 .reader-index {
   position: fixed;
@@ -299,7 +285,7 @@
   max-height: calc(100vh - 225px);
   overflow: auto;
   padding: 4px 0 12px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -308,10 +294,10 @@
 .reader-index strong {
   margin-bottom: 10px;
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .reader-index button {
-  font-size: 13px;
+  font-size: 0.8125rem;
   flex-shrink: 0;
   text-align: left;
   display: -webkit-box;
@@ -367,7 +353,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--sub);
 }
 .publisher-line span {
@@ -378,7 +364,7 @@
 }
 .publisher-line button {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 4px;
 }
 .publisher-line button:hover {
@@ -388,7 +374,7 @@
   margin: 8px 0 20px;
   background: var(--quiet);
   border-radius: 10px;
-  font-size: 14px;
+  font-size: 0.875rem;
   padding: 13px 16px;
 }
 .filter-review summary {
@@ -420,112 +406,13 @@
 .filter-review span,
 .filter-review small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .filter-review button.link {
   margin: 12px 0 4px;
 }
 .publishers {
   margin-top: 12px;
-}
-.twitter-panel {
-  border-radius: 14px;
-  border: 1px solid var(--divider);
-  margin: 3px 0 24px;
-  background: var(--paper);
-  overflow: hidden;
-}
-.twitter-account {
-  padding: 21px 23px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.twitter-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.twitter-account > .ant-btn {
-  flex-shrink: 0;
-}
-.twitter-name strong {
-  font-size: 17px;
-  letter-spacing: -0.25px;
-}
-.twitter-name p {
-  font-size: 13px;
-  color: var(--sub);
-  margin-top: 3px;
-}
-.twitter-name .ok-dot {
-  display: inline-block;
-  vertical-align: middle;
-  margin-right: 4px;
-}
-.twitter-name .ant-select {
-  min-width: 195px;
-  margin-left: -10px;
-}
-.twitter-name .ant-select-content {
-  font-size: 16px;
-  font-weight: 600;
-}
-.twitter-index {
-  font-size: 13px;
-  color: var(--sub);
-  background: var(--quiet);
-  border-top: 1px solid var(--border);
-  display: flex;
-  gap: 9px;
-  padding: 12px 23px;
-  align-items: center;
-}
-.twitter-index .link {
-  margin-left: auto;
-  white-space: nowrap;
-}
-.x-accounts {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding: 0 23px 19px;
-}
-.x-accounts button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 5px 12px;
-  border-radius: 8px;
-  background: var(--quiet);
-  border: 1px solid var(--border);
-  color: var(--sub);
-  font-size: 13px;
-  font-weight: 510;
-  line-height: 1.5;
-  transition:
-    background-color 0.16s,
-    color 0.16s,
-    border-color 0.16s;
-}
-.x-accounts button svg {
-  color: var(--accent);
-}
-.x-accounts button:hover,
-.x-accounts button[aria-pressed='true'] {
-  color: var(--on);
-  background: var(--tint);
-  border-color: var(--tintborder);
-}
-.x-accounts button[aria-pressed='true'] {
-  font-weight: 650;
-}
-.x-issue {
-  background: var(--danger);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
 }
 .official-label {
   display: inline-flex;
@@ -534,7 +421,7 @@
   line-height: 18px;
   padding: 0 6px;
   flex: none;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   border-radius: 5px;
   color: var(--on);
   background: var(--tint);
@@ -543,58 +430,8 @@
 .official-label svg {
   color: var(--accent);
 }
-.twitter-index svg {
-  flex: none;
-}
-.twitter-name .actions > span {
-  color: var(--sub);
-  font-size: 13px;
-}
-.view-home .stream .feed-tabs {
-  gap: clamp(13px, 1.8vw, 26px);
-  white-space: nowrap;
-}
-.view-home .stream .story .story-body .tweet-body {
-  font-size: var(--storytitle);
-  font-weight: 550;
-  -webkit-line-clamp: 3;
-  line-height: 1.58;
-  white-space: normal;
-}
-@media (max-width: 1120px) {
-  .view-home .stream .feed-tabs {
-    gap: 12px;
-  }
-  .view-home .stream .feed-tabs button {
-    font-size: 14px;
-  }
-  .x-accounts {
-    gap: 5px;
-    padding-inline: 16px;
-  }
-  .x-accounts button {
-    font-size: 12.5px;
-    padding-inline: 9px;
-  }
-}
 .twitter-error {
   color: var(--danger);
-}
-.story .story-body .tweet-body {
-  font-weight: 480;
-  white-space: pre-line;
-  line-height: 1.8;
-  font-size: calc(var(--normal) + 2px);
-  max-height: none;
-  -webkit-line-clamp: 10;
-  overflow-wrap: anywhere;
-  margin-top: 9px;
-}
-.view-twitter .news-list {
-  margin-top: 4px;
-}
-.view-twitter .story {
-  padding-block: 22px;
 }
 @media (max-width: 1100px) {
   .source-tabs .muted {
@@ -612,10 +449,10 @@
   gap: 10px;
   flex-wrap: wrap;
   color: var(--sub);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .other-versions button {
-  font-size: 13px;
+  font-size: 0.8125rem;
   background: var(--soft);
   border: 1px solid var(--divider);
   border-radius: 8px;
@@ -626,16 +463,16 @@
   border-color: var(--accent);
 }
 
-.article-prose .inline-figure .ant-image {
+.article-prose .inline-figure .figure-button {
   max-width: 100%;
   overflow: hidden;
   border-radius: 10px;
 }
-.article-prose .inline-figure .ant-image-cover {
+.article-prose .inline-figure .figure-hint {
   background: linear-gradient(to top, #11182750, transparent 33%);
   align-items: end;
   padding-bottom: 15px;
-  font-size: 14px;
+  font-size: 0.875rem;
   cursor: zoom-in;
 }
 .article-photo-popup {
@@ -648,7 +485,7 @@
 
 .reader-ai .reader-model {
   display: inline-block;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--sub);
   font-weight: 400;
   margin-left: 6px;

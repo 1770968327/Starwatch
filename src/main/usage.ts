@@ -393,7 +393,7 @@ export class UsageLedger {
     }
     if (lines.length === 1) throw Error('筛选范围内没有可导出的调用。')
     const period = query.day || (start === end ? start : start + '_' + end)
-    return { name: '知潮-Codex用量-' + period + '.csv', data: '\uFEFF' + lines.join('\r\n') + '\r\n' }
+    return { name: '巡星-Codex用量-' + period + '.csv', data: '\uFEFF' + lines.join('\r\n') + '\r\n' }
   }
   report(query: UsageQuery): UsageReport {
     const { start, end, dates, where, values, page } = this.selection(query)

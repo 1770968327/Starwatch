@@ -1,21 +1,42 @@
-# 知潮 AI
+# 巡星 Starwatch
 
 一款面向个人的 Windows AI 行业阅读器。早上看一份简报，白天接收关注账号的更新，遇到英文长文可以在应用内逐段读中文。开发时还能按用途查找 GitHub 项目。
 
-**v1.6.0** · Windows 10 / 11 x64 · 中文界面 · 便携版 · 支持离线英译中
+**v2.0.0** · Windows 10 / 11 x64 · 中文界面 · 便携版 · 支持离线英译中
 
 [使用说明](使用说明.txt) · [版本管理教程](版本管理教程.md) · [更新记录](CHANGELOG.md) · [隐私保护](PRIVACY.md) · [开发与测试](docs/开发指南.md)
 
-![知潮 AI 今日速览，含焦点报道、热门话题和实时快讯](docs/images/overview.png)
+![巡星 Starwatch 今日速览，含焦点报道、热门话题和实时快讯](docs/images/overview.png)
 
 ## 第一次打开
 
-1. **已有便携版**　双击 `知潮AI.exe`，等待程序展开。首次使用无需安装 Node.js、Git 或配置模型密钥。只有源码时，请先按下方步骤构建。
+**从知潮 AI 升级**　先用 `Ctrl + Q` 完全退出旧版，再打开「巡星 Starwatch」。新版继续使用原来的本机数据目录。旧快捷方式仍会启动旧版。如果此前启用了登录启动，请在新版中把对应开关关闭再开启，更新 EXE 的路径。
+
+1. **已有便携版**　双击 `巡星Starwatch.exe`，等待程序展开。首次使用无需安装 Node.js、Git 或配置模型密钥。只有源码时，请先按下方步骤构建。
 2. **调整内容**　进入「X 关注」管理账号，或到「我的关注」添加关键词。按 `Ctrl + K` 搜索，点开新闻后按 `Esc` 返回。
 3. **阅读中文**　打开英文报道，点「离线全文」或选用已配置的在线模型翻译。可切换中文、原文和双语对照，保留目录、表格与代码。
 4. **开启提醒**　在「推送设置」选择桌面、企业微信群机器人或 Server酱。手机通道默认关闭，建议先发测试。双下箭头可收起至托盘，`Ctrl + Q` 完全退出。
 
 默认每 15 分钟同步，早报为 08:30，周报为周日 20:00。提醒需要应用正在运行和网络可用。设备休眠或消息源限流时可能延迟。
+
+## 调整阅读体验
+
+按 Ctrl + 逗号打开「设置 → 阅读与同步」。第一屏可单独更换中文和英文字体，旁边显示即时预览。默认的[霞鹜 975 圆体](https://github.com/lxgw/975Yuan)与 [Nunito](https://fontsource.org/fonts/nunito) 随软件提供。点击「加载更多本机字体」后，可以在下拉框搜索 Windows 里安装的其他字体。
+
+| 字号 | 默认 | 范围 | 影响位置 |
+| --- | --- | --- | --- |
+| 界面字号 | 14 px | 12–17 px | 导航、菜单和设置等 |
+| 新闻标题 | 16 px | 14–22 px | 列表标题，摘要跟随缩放 |
+| 文章正文 | 17 px | 14–28 px | 文章、译文、双语对照，也可在阅读页点 T 调整 |
+
+设置自动保存在本机。用「恢复默认字体与字号」可同时重置这五项。更新前使用「较大」字号的用户会保留较大的新闻标题与正文。列表工具栏可切换紧凑视图，今日速览可独立隐藏焦点和右栏。按 Alt + 左右方向键在最近查看的页面间切换。
+
+<details>
+<summary>查看中英文字体和字号预览</summary>
+
+![字体与字号，左右对照显示字体选择、三个滑块和实时样张](docs/images/typography.png)
+
+</details>
 
 ## 日常功能
 
@@ -53,19 +74,20 @@
 
 ## 从源码构建 Windows 便携版
 
-在 Windows x64 上准备 **Node.js 24、npm、Git for Windows**。在已克隆的仓库根目录打开 PowerShell，先检查仓库内的脚本和钩子，再依次运行。首次安装依赖、下载模型和打包工具需要联网。
+在 Windows x64 上准备 **Node.js 24、npm、Git for Windows**。在已克隆的仓库根目录打开 PowerShell，先检查仓库内的脚本和钩子，再依次运行。首次安装依赖、下载模型和字体和打包工具需要联网。
 
 ```powershell
 npm.cmd run repo:setup
 npm.cmd ci
 npm.cmd run model:prepare
+npm.cmd run fonts:prepare
 npm.cmd run check
 npm.cmd run pack
 ```
 
-构建结果在 `release\知潮AI.exe`。`pack` 包含类型检查和构建，并关闭自动发布。只想开发调试时，在模型就绪后运行 `npm.cmd start`。
+构建结果在 `release\巡星Starwatch.exe`。`pack` 包含类型检查和构建，并关闭自动发布。只想开发调试时，在模型和字体就绪后运行 `npm.cmd start`。
 
-- Git 中保存模型版本和 SHA-256 清单。若已有模型文件，可用 `npm.cmd run model:prepare -- --from "D:\备份\translation-model"` 从本地导入，替换为实际目录。
+- Git 中保存模型和字体的版本与 SHA-256 校验值。构建脚本从 `.cache/sw-fonts` 读取中文字体，英文字体由 npm 依赖提供。若已有模型文件，可用 `npm.cmd run model:prepare -- --from "D:\备份\translation-model"` 从本地导入，替换为实际目录。
 - 单独解压源码 ZIP 时没有 Git 历史，可跳过 `repo:setup`。需要找回历史时，按[教程](版本管理教程.md)从 `.bundle` 恢复。
 - 打包后核对发布文件、交付便携版、更新快捷方式和专项测试见[开发指南](docs/开发指南.md)。
 
@@ -77,6 +99,6 @@ npm.cmd run pack
 
 ## 技术与许可
 
-桌面端使用 [Electron](https://github.com/electron/electron)、[React](https://github.com/facebook/react)、[Ant Design](https://github.com/ant-design/ant-design)、[Motion](https://github.com/motiondivision/motion) 和 [Lucide](https://github.com/lucide-icons/lucide)。离线翻译使用 [OPUS-MT 英译中模型](https://huggingface.co/Xenova/opus-mt-en-zh)。另见[封面生成记录](assets/生成记录.md)。
+桌面端使用 [Electron](https://github.com/electron/electron)、[React](https://github.com/facebook/react)、[shadcn/ui](https://github.com/shadcn-ui/ui)、[Tailwind CSS 4](https://github.com/tailwindlabs/tailwindcss)、[Motion](https://github.com/motiondivision/motion) 和 [Lucide](https://github.com/lucide-icons/lucide)。离线翻译使用 [OPUS-MT 英译中模型](https://huggingface.co/Xenova/opus-mt-en-zh)。另见[封面生成记录](assets/生成记录.md)。
 
 项目当前为 `UNLICENSED`，尚未授予公开开源许可。第三方软件、模型和媒体内容按各自条款使用。软件内「设置 → 关于」可查看随包提供的第三方许可。

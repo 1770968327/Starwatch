@@ -56,7 +56,7 @@
   color: var(--accent);
 }
 .project-notice {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--warn);
   margin-bottom: 6px;
 }
@@ -78,7 +78,7 @@
 .project-tabs button {
   position: relative;
   height: 49px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   gap: 8px;
   color: var(--sub);
   white-space: nowrap;
@@ -93,7 +93,7 @@
 }
 .project-tabs span {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 450;
 }
 .project-tabs i {
@@ -105,12 +105,12 @@
   border-radius: 3px;
   background: var(--accent);
 }
-.view-github .projects-topline .ant-select {
-  font-size: 13px;
+.view-github .projects-topline .sw-select {
+  font-size: 0.8125rem;
   min-width: 120px;
   color: var(--sub);
 }
-.view-github .projects-topline .ant-select:hover {
+.view-github .projects-topline .sw-select:hover {
   background: var(--muted-bg);
 }
 .view-github .projects-topline .project-lang {
@@ -124,7 +124,7 @@
   flex-wrap: wrap;
 }
 .project-categories button {
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 5px 11px;
   border-radius: 7px;
   color: var(--sub);
@@ -132,7 +132,7 @@
   gap: 6px;
 }
 .project-categories span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 .project-categories button:hover {
@@ -170,7 +170,7 @@
 .project-columns {
   grid-template-columns: var(--cols) var(--tools);
   color: var(--sub);
-  font-size: 12px;
+  font-size: 0.75rem;
   height: 35px;
   background: var(--muted-bg);
   border-radius: 7px;
@@ -211,7 +211,7 @@
   color: var(--on);
 }
 .repo-number {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: var(--muted);
   text-align: center;
@@ -275,7 +275,7 @@
   color: var(--muted);
   gap: 6px 13px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.65;
 }
 .repo-attrs > span + span::before {
@@ -298,7 +298,7 @@
   justify-content: center;
 }
 .repo-new {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--green);
   background: var(--green-bg);
   padding: 2px 8px;
@@ -309,7 +309,7 @@
   justify-content: flex-end;
   gap: 4px;
   font-weight: 600;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 .repo-delta,
 .repo-rise,
@@ -329,7 +329,7 @@
 .repo-maintained {
   text-align: right;
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .repo-tools {
   width: var(--tools);
@@ -348,7 +348,7 @@
   position: sticky;
   bottom: 0;
   z-index: 1;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--sub);
   padding: 9px 4px;
   gap: 9px;
@@ -368,7 +368,7 @@
   margin: 13px 0 10px;
 }
 .chart-readout {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--sub);
   justify-content: space-between;
   margin: 0 0 5px;
@@ -411,7 +411,7 @@
   color: var(--sub);
 }
 .project-info h4 {
-  font-size: 14px;
+  font-size: 0.875rem;
   margin-bottom: 3px;
   color: var(--ink);
 }
@@ -432,14 +432,14 @@
 }
 .repo-stats span {
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .repo-stats b {
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 650;
 }
 .repo-metrics small {
-  font-size: 12px;
+  font-size: 0.75rem;
   display: block;
   margin-top: 5px;
   line-height: 1.7;
@@ -448,10 +448,10 @@
   gap: 26px;
   margin-top: 13px;
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .project-info p.repo-license {
-  font-size: 12px;
+  font-size: 0.75rem;
   margin: 7px 0 5px;
   color: var(--muted);
 }
@@ -478,7 +478,7 @@
   }
   .repo-delta,
   .repo-total {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .repo-delta svg {
     display: none;
@@ -501,7 +501,7 @@
     gap: 18px;
   }
   .project-tabs button {
-    font-size: 14px;
+    font-size: 0.875rem;
     gap: 5px;
   }
   .projects-topline {
@@ -520,7 +520,7 @@
     display: none;
   }
   .project-dates {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .project-main {
     padding: 14px 0;
@@ -543,7 +543,7 @@
 }
 .project-tasks button {
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 24px;
 }
 .project-tasks button[aria-pressed='true'],
@@ -558,7 +558,7 @@
     gap: 5px 15px;
   }
   .project-tasks button {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
 }
 .view-github .project-sort {
@@ -582,7 +582,7 @@
   flex-wrap: wrap;
   margin-bottom: 13px;
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .repo-bounds {
   gap: 7px;
@@ -591,23 +591,23 @@
 .repo-bounds > span:first-of-type {
   margin-right: 3px;
 }
-.project-quick .ant-btn,
-.project-quick .ant-select,
-.project-more .ant-select,
-.project-foot .ant-select {
-  font-size: 13px;
+.project-quick .sw-button,
+.project-quick .sw-select,
+.project-more .sw-select,
+.project-foot .sw-select {
+  font-size: 0.8125rem;
 }
-.project-quick .ant-btn {
+.project-quick .sw-button {
   padding-inline: 12px;
   gap: 6px;
 }
 .project-quick .project-lang {
   width: clamp(166px, 19cqw, 235px);
 }
-.project-lang .ant-select-selection-overflow-item {
+.project-lang .truncate {
   min-width: 0;
 }
-.project-quick .project-lang .ant-select-selection-item {
+.project-quick .project-lang .truncate {
   max-width: 132px;
 }
 .project-lang svg {
@@ -623,7 +623,7 @@
   color: var(--ink);
   background: var(--paper);
   outline: none;
-  font-size: 13px;
+  font-size: 0.8125rem;
   width: 89px;
 }
 .project-filters input::placeholder {
@@ -653,7 +653,7 @@
   background: var(--pale);
 }
 .project-tasks strong {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--sub);
   padding-right: 12px;
   border-right: 1px solid var(--divider);
@@ -672,20 +672,20 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   color: var(--sub);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
-.project-more .ant-select,
+.project-more .sw-select,
 .project-more input[type='number'] {
   width: 100%;
 }
 .project-more small {
   grid-column: 1/-1;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 .project-batch,
 .project-presets {
-  font-size: 12px;
+  font-size: 0.75rem;
   gap: 6px 12px;
 }
 .project-batch {
@@ -771,13 +771,13 @@
   text-align: center;
 }
 .project-source {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 .project-info p.repo-original,
 .project-info p.repo-purpose {
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
   margin-top: 6px;
 }
 .project-save-filter {
@@ -797,7 +797,7 @@
   .project-quick .spacer {
     display: none;
   }
-  .project-quick .ant-btn {
+  .project-quick .sw-button {
     padding-inline: 8px;
   }
   .repo-bounds {
@@ -812,10 +812,10 @@
   }
   .project-tabs button {
     gap: 4px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .project-tabs button > svg,
-  .project-quick .ant-btn .ant-btn-icon {
+  .project-quick .sw-button > svg {
     display: none;
   }
   .project-row .repo-attrs > span:nth-child(n + 4) {
@@ -832,18 +832,18 @@
     width: 128px;
   }
   .project-tabs button {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .project-tabs {
     gap: 10px;
   }
   .project-tabs span {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .project-quick .project-lang {
     width: 154px;
   }
-  .project-quick .ant-btn {
+  .project-quick .sw-button {
     padding-inline: 7px;
   }
   .project-quick .project-reset {
@@ -869,7 +869,7 @@
   .project-quick {
     row-gap: 8px;
   }
-  .view-github .page-title .ant-btn {
+  .view-github .page-title .sw-button {
     padding-inline: 8px;
   }
 }

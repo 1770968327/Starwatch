@@ -1,0 +1,331 @@
+.feed-heading {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  height: 45px;
+  border-bottom: 1px solid var(--border);
+}
+.feed-heading .actions {
+  gap: 1px;
+  flex: none;
+}
+.feed-heading h2 {
+  font-size: 0.9375rem;
+}
+.feed-heading h2 span {
+  margin-left: 8px;
+  font-size: 0.75rem;
+  font-weight: 480;
+  color: var(--muted);
+}
+.feed-tabs {
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(14px, 1.8vw, 26px);
+  white-space: nowrap;
+}
+.feed-tabs button {
+  position: relative;
+  color: var(--sub);
+  font-size: 0.875rem;
+  font-weight: 510;
+  letter-spacing: -0.2px;
+}
+.feed-tabs button.active {
+  color: var(--ink);
+  font-weight: 670;
+}
+.feed-tabs button:hover {
+  color: var(--on);
+}
+.feed-tabs button span {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2.5px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.filter-trigger {
+  font-size: 0.8125rem;
+  color: var(--sub);
+  padding: 5px 7px;
+  border-radius: 6px;
+}
+.filter-trigger:hover,
+.filter-trigger.active {
+  color: var(--on);
+  background: var(--pale);
+}
+.story {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  border-bottom: 1px solid var(--border);
+  isolation: isolate;
+  min-width: 0;
+  scroll-margin-top: 50px;
+}
+.story::before {
+  content: '';
+  position: absolute;
+  inset: 2px 0;
+  box-shadow: 0 0 0 4px var(--quiet);
+  background: var(--quiet);
+  opacity: 0;
+  transition: opacity var(--speed);
+  border-radius: 7px;
+  z-index: -1;
+}
+.story:is(:hover, :focus-within)::before {
+  opacity: 1;
+}
+.story .save {
+  margin-top: 15px;
+  color: var(--muted);
+  width: 27px;
+  height: 27px;
+}
+.story .save:is(.active, :hover) {
+  color: var(--on);
+}
+.story .story-body {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  text-align: left;
+  flex: 1;
+  padding: 20px 0 21px;
+  scroll-margin-block: 6px;
+}
+.story .story-body:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: 7px;
+}
+.story-body:active:not(:disabled),
+.other-headlines button:active:not(:disabled),
+.brief-list button:active:not(:disabled),
+.flash-point:active:not(:disabled) {
+  transform: none;
+}
+.story-inner {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.story-meta {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1.5;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.story-meta .source-name {
+  max-width: 188px;
+}
+.story-meta .meta {
+  line-height: 18px;
+}
+.story-meta .meta .source-icon {
+  width: 16px !important;
+  height: 16px !important;
+}
+.category-name,
+.translated,
+.follow-match,
+.related-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex: none;
+  font-size: 0.75rem;
+}
+.category-name::before,
+.related-hint::before {
+  content: '';
+  height: 10px;
+  width: 1px;
+  background: var(--divider);
+  margin-right: 6px;
+}
+.follow-match,
+.translated {
+  color: var(--on);
+  font-size: 0.71875rem;
+}
+.story h3,
+.brief-item h3 {
+  font-size: var(--storytitle);
+  line-height: 1.55;
+  color: var(--ink);
+  font-weight: 630;
+  letter-spacing: -0.15px;
+  transition: color var(--speed);
+}
+.story h3,
+.story p,
+.brief-item p {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.story p,
+.brief-item p {
+  font-size: var(--small);
+  line-height: 1.75;
+  color: var(--sub);
+  -webkit-line-clamp: 1;
+}
+.story .tweet-body {
+  font-weight: 540;
+  -webkit-line-clamp: 2;
+  font-size: calc(var(--storytitle) - 0.5px);
+  line-height: 1.66;
+}
+.seen h3,
+.seen p {
+  color: var(--muted);
+}
+.story .photo {
+  width: clamp(94px, 7.8vw, 128px);
+  border-radius: 7px;
+  aspect-ratio: 1.58;
+}
+.news-list.dense .story-inner {
+  gap: 3px;
+  flex-direction: column-reverse;
+}
+.news-list.dense .story .story-body {
+  padding-block: 9px 10px;
+}
+.news-list.dense .story h3 {
+  font-size: calc(var(--storytitle) - 1px);
+  line-height: 1.4;
+  white-space: normal;
+  -webkit-line-clamp: 1;
+}
+.news-list.dense .story .save {
+  margin-top: 12px;
+}
+.news-list.dense .story .meta {
+  font-size: 0.71875rem;
+}
+.news-list.dense .story .source-name {
+  font-size: 0.75rem;
+}
+.news-list.dense .story .meta .source-icon {
+  width: 14px !important;
+  height: 14px !important;
+}
+.date-break {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.75rem;
+  font-weight: 570;
+  color: var(--sub);
+  padding: 14px 0 2px;
+}
+.date-break::after {
+  content: '';
+  height: 1px;
+  background: var(--border);
+  flex: 1;
+}
+.timeline-story time {
+  min-width: 46px;
+  flex: none;
+  color: var(--on);
+  font-size: 0.8125rem;
+  font-weight: 570;
+  line-height: 18px;
+  margin-top: 14px;
+}
+.timeline-story .meta > i,
+.timeline-story .meta .source-name + span {
+  display: none;
+}
+.timeline-story .meta > i + span {
+  display: none;
+}
+.dense .timeline-story time {
+  margin-top: 10px;
+}
+.more {
+  display: flex;
+  width: 100%;
+  min-height: 38px;
+  margin: 16px 0;
+  color: var(--sub);
+  font-size: 0.8125rem;
+  background: var(--quiet);
+  border-radius: 8px;
+}
+.more:hover {
+  background: var(--soft);
+  color: var(--on);
+}
+.end {
+  padding: 22px 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.view-twitter .news-list:not(.dense) .tweet-body {
+  white-space: pre-line;
+  -webkit-line-clamp: 8;
+  line-height: 1.65;
+  font-weight: 440;
+}
+@container body (width<980px) {
+  .feed-tabs {
+    gap: 15px;
+  }
+  .story .story-meta {
+    gap: 7px;
+  }
+  .stream .story-meta .source-name {
+    max-width: 110px;
+  }
+  .stream .category-name {
+    display: none;
+  }
+  .story .story-body {
+    gap: 12px;
+  }
+  .story {
+    gap: 6px;
+  }
+}
+@media (max-height: 740px) {
+  .feed-heading {
+    height: 40px;
+  }
+  .story .story-body {
+    padding-block: 16px 17px;
+  }
+  .story-inner {
+    gap: 6px;
+  }
+  .story .save {
+    margin-top: 12px;
+  }
+  .timeline-story time {
+    margin-top: 16px;
+  }
+}

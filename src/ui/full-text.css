@@ -9,7 +9,7 @@
 .reader .summary-title .body-summary-link {
   display: inline-flex;
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .reader .body-summary-link:hover {
   color: var(--on);
@@ -17,7 +17,7 @@
 .reader .body-action {
   padding: 7px 10px;
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 550;
   white-space: nowrap;
   color: var(--sub);
@@ -60,7 +60,7 @@
   border-bottom: 1px solid var(--border);
   margin: 0 0 14px;
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
   user-select: none;
 }
 .full-modes,
@@ -80,7 +80,7 @@
   color: var(--accent);
 }
 .full-status small {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 .full-status b {
@@ -95,7 +95,7 @@
   flex: none;
 }
 .full-modes button {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--sub);
   border-radius: 6px;
   line-height: 1.6;
@@ -128,7 +128,7 @@
 }
 .translation-caution {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 0 0 7px;
 }
 .reader-column:has(.full-bar) .article-prose h3 {

@@ -1,21 +1,21 @@
 const { app, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
-const target = path.resolve('知潮AI.exe')
+const target = path.resolve('巡星Starwatch.exe')
 fs.mkdirSync(path.resolve('.cache/shortcut-profile'), { recursive: true })
 app.setPath('userData', path.resolve('.cache/shortcut-profile'))
 app
   .whenReady()
   .then(() => {
     if (!fs.existsSync(target)) throw Error('Create the portable EXE before the shortcut.')
-    const dest = path.join(app.getPath('desktop'), '知潮 AI.lnk')
+    const dest = path.join(app.getPath('desktop'), '巡星 Starwatch.lnk')
     if (!fs.existsSync(dest)) {
       const ok = shell.writeShortcutLink(dest, 'create', {
         target,
         cwd: path.dirname(target),
         icon: target,
         iconIndex: 0,
-        description: '知潮 AI · 行业新闻与每日简报',
+        description: '巡星 Starwatch · 行业新闻与每日简报',
         appUserModelId: 'cn.tidenews.reader'
       })
       if (!ok) throw Error('Could not create desktop shortcut.')

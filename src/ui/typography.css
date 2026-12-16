@@ -1,0 +1,197 @@
+/* The interface follows the root scale. Headline and body controls use their own scales. */
+.fonts-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fonts-heading .sw-button {
+  color: var(--sub);
+  font-size: 0.8125rem;
+}
+.fonts-group .fonts-sheet {
+  margin-top: 8px;
+  padding: 19px;
+  display: grid;
+  grid-template-columns: minmax(302px, 0.92fr) minmax(0, 1.22fr);
+  gap: clamp(22px, 3vw, 48px);
+}
+.font-controls {
+  min-width: 0;
+  align-self: start;
+}
+.family-field,
+.size-field {
+  display: grid;
+  grid-template-columns: 5.4rem minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 0.875rem;
+  color: var(--primary);
+}
+.family-field + .family-field {
+  margin-top: 11px;
+}
+.family-field .font-picker {
+  width: 100%;
+  font-size: 0.84rem;
+  min-width: 0;
+  font-weight: 500;
+  height: 34px;
+}
+.load-fonts {
+  display: flex;
+  padding-block: 2px;
+  font-size: 0.78rem;
+  color: var(--on);
+  margin: 7px 0 0 calc(5.4rem + 10px);
+  gap: 6px;
+}
+.load-fonts:hover,
+.reader-fonts .link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.size-controls {
+  margin-top: 14px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+.size-field {
+  grid-template-columns: 5.4rem 26px minmax(54px, 1fr) 26px 46px;
+  gap: 8px;
+  height: 37px;
+}
+.size-field button {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--sub);
+}
+.size-field button:hover:not(:disabled) {
+  color: var(--on);
+  background: var(--pale);
+}
+.size-field button:disabled {
+  opacity: 0.33;
+}
+.size-field [data-slot='slider'] {
+  height: 26px;
+  cursor: pointer;
+}
+.size-field [data-slot='slider-thumb'] {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--accent);
+  background: var(--paper);
+}
+.size-field [data-slot='slider-track'] {
+  height: 4px;
+  background: var(--divider);
+}
+.size-field [data-slot='slider-range'] {
+  background: var(--accent);
+}
+.size-field output {
+  font-size: 0.875rem;
+  text-align: right;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.size-field small {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 450;
+}
+.type-preview {
+  border-radius: 8px;
+  background: var(--quiet);
+  min-width: 0;
+  display: flex;
+  position: relative;
+  align-items: center;
+  padding: 44px clamp(19px, 2.3vw, 36px) 24px;
+  overflow-wrap: anywhere;
+}
+.preview-caption {
+  position: absolute;
+  left: clamp(19px, 2.3vw, 36px);
+  top: 16px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.preview-interface {
+  font-size: var(--preview-ui);
+  color: var(--sub);
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+}
+.preview-copy h3 {
+  font-size: var(--preview-title);
+  letter-spacing: -0.15px;
+  margin: 10px 0 9px;
+  font-weight: 630;
+  line-height: 1.55;
+}
+.preview-copy p {
+  font-size: var(--preview-body);
+  color: var(--primary);
+  line-height: 1.85;
+}
+.reader-fonts .size-field {
+  grid-template-columns: 4.25rem 22px minmax(38px, 1fr) 22px 43px;
+  gap: 6px;
+}
+.reader-fonts .link {
+  font-size: 0.8125rem;
+  margin: 5px 0 0 auto;
+  display: flex;
+}
+:root[data-large-ui='true'] .workspace:not(.compact) {
+  --nav: clamp(188px, 14.6vw, 222px);
+}
+:root[data-large-ui='true'] .nav-item {
+  gap: 9px;
+}
+:root[data-large-ui='true'] .bottom-tools .nav-item {
+  padding-inline: 3px;
+  gap: 5px;
+}
+:root[data-large-ui='true'] .pref-tabs button {
+  padding-inline: 9px;
+  gap: 5px;
+}
+:root[data-large-ui='true'] .settings-head.page-title {
+  gap: 15px;
+}
+:root[data-large-ui='true'] .story-meta .meta {
+  line-height: 1.5;
+}
+:root[data-large-ui='true'] .searchbox kbd {
+  display: none;
+}
+@container body (width<890px) {
+  .fonts-group .fonts-sheet {
+    grid-template-columns: minmax(294px, 0.92fr) minmax(0, 1fr);
+    gap: 18px;
+    padding: 16px;
+  }
+  .size-field {
+    grid-template-columns: 4.5rem 24px minmax(50px, 1fr) 24px 45px;
+    gap: 6px;
+  }
+  .family-field {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: 6px;
+  }
+  .load-fonts {
+    margin-left: calc(4.5rem + 6px);
+  }
+  .pref-tabs button {
+    padding-inline: 9px;
+  }
+  .preview-copy p {
+    line-height: 1.65;
+  }
+}

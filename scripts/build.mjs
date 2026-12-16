@@ -1,15 +1,25 @@
+import { fonts, fontRevision } from './fonts.mjs'
 import { build } from 'esbuild'
 import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import sharp from 'sharp'
+import postcss from 'postcss'
+import tailwind from '@tailwindcss/postcss'
 import pngToIco from 'png-to-ico'
 // Newer Electron distributions may only download the runtime on first use.
 const require = createRequire(import.meta.url)
 if (!fs.existsSync(require('electron'))) throw Error('Electron runtime missing')
 const base = 'out/ui/'
 fs.mkdirSync(base, { recursive: true })
+// Build utilities locally for Electron's strict, offline file:// renderer.
+await fonts({ dest: base })
+const design = path.resolve('src/ui/theme.css')
+const compiled = await postcss([
+  tailwind({ base: process.cwd(), optimize: { minify: true }, transformAssetUrls: false })
+]).process(fs.readFileSync(design, 'utf8'), { from: design, to: base + 'theme.css' })
+fs.writeFileSync(base + 'theme.css', compiled.css)
 const common = {
   bundle: true,
   metafile: true,
@@ -91,22 +101,35 @@ const results = await Promise.all([
     external: ['*.webp']
   })
 ])
-for (const name of ['wave', 'blue', 'gold'])
+for (const name of ['orbit'])
   await sharp('assets/' + name + '.png')
-    .resize({ width: 1660 })
-    .webp({ quality: 94 })
+    .resize({ width: 1600 })
+    .webp({ quality: 88 })
     .toFile(base + name + '.webp')
-const buf = await sharp('assets/mark.svg').resize(512, 512).png().toBuffer()
+// Keep the chosen Starwatch artwork unmodified. The Windows icon gets the same radius as the approved preview.
+const tile = Buffer.from(
+  '<svg width="512" height="512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" rx="116" fill="white"/></svg>'
+)
+const buf = await sharp('assets/starwatch.png')
+  .resize(512, 512)
+  .ensureAlpha()
+  .composite([{ input: tile, blend: 'dest-in' }])
+  .png()
+  .toBuffer()
 fs.writeFileSync(base + 'logo.png', buf)
 const icons = await Promise.all(
   [16, 24, 32, 48, 64, 128, 256].map((w) => sharp(buf).resize(w, w).png().toBuffer())
 )
 fs.writeFileSync(base + 'app.ico', await pngToIco(icons))
-fs.copyFileSync('assets/mark.svg', base + 'mark.svg')
 fs.copyFileSync('assets/seed.json', base + 'seed.json')
 fs.copyFileSync('src/ui/index.html', base + 'index.html')
 fs.copyFileSync('使用说明.txt', base + '使用说明.txt')
-const seen = new Set(['node_modules/electron'])
+const seen = new Set([
+  'node_modules/electron',
+  'node_modules/@fontsource-variable/nunito',
+  'node_modules/tailwindcss',
+  'node_modules/tw-animate-css'
+])
 for (const result of results)
   for (const file of Object.keys(result.metafile.inputs)) {
     if (!file.includes('node_modules/')) continue
@@ -123,8 +146,13 @@ for (const result of results)
     }
   }
 const notices = [
-  '知潮 AI · Third-party notices',
+  '巡星 Starwatch · Third-party notices',
+  '\nLXGW 975 Yuan SC (霞鹜 975 圆体) · SIL OFL 1.1\nhttps://github.com/lxgw/975Yuan/tree/' +
+    fontRevision +
+    '\n' +
+    fs.readFileSync('assets/legal/lxgw975yuan.txt', 'utf8'),
   'The packaged software includes the following open-source components.',
+  '\nshadcn/ui · https://ui.shadcn.com\n' + fs.readFileSync('assets/legal/shadcn.txt', 'utf8'),
   'Electron bundles Chromium. The distribution and unpacked application include Chromium notices.'
 ]
 for (const dir of [...seen].sort()) {
@@ -142,11 +170,7 @@ for (const dir of [...seen].sort()) {
     .readdirSync(dir)
     .filter((name) => /^(licen[cs]e|copying|notice)(\.md|\.txt|\.rst)?$/i.test(name))
   if (!licenses.length) {
-    const local = pkg.name.startsWith('onnxruntime-')
-      ? 'onnxruntime'
-      : pkg.name === '@ant-design/icons-svg'
-        ? 'ant-design-icons'
-        : pkg.name
+    const local = pkg.name.startsWith('onnxruntime-') ? 'onnxruntime' : pkg.name
     notices.push(fs.readFileSync('assets/legal/' + local + '.txt', 'utf8').trim())
   }
   for (const file of licenses) notices.push(fs.readFileSync(dir + '/' + file, 'utf8').trim())

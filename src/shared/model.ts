@@ -1,3 +1,4 @@
+import { fontDefaults, type Typography } from './typography'
 import { filterReason, relevanceBonus, isDigest, commercial } from './quality'
 export { filterReason, canAlert } from './quality'
 
@@ -78,9 +79,8 @@ export type Cluster = Story & { related: Story[] }
 export type SummaryProvider = 'api' | 'codex' | 'local'
 export const validCodexModel = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(value)
-export interface Preferences {
+export interface Preferences extends Typography {
   theme: 'light' | 'dark' | 'system'
-  font: 'normal' | 'large'
   motion: boolean
   tray: boolean
   startup: boolean
@@ -112,7 +112,7 @@ export interface Preferences {
 }
 export const defaults: Preferences = {
   theme: 'light',
-  font: 'normal',
+  ...fontDefaults,
   motion: true,
   tray: false,
   startup: false,
@@ -213,7 +213,7 @@ export interface Digest {
   end: number
 }
 export interface Changes {
-  prefs: Preferences
+  prefs: Partial<Preferences>
   keys?: Partial<Record<Secret, string>>
 }
 export type Navigation =
@@ -487,7 +487,7 @@ export function digest(type: Edition, source: Cluster[], now: number, prefs: Pre
       !matches(s, prefs.blocked)
   )
   const items = selectTop(news, week ? 10 : 6, now, prefs)
-  const headline = '知潮 AI · ' + eventNames[type] + ' ' + dateLabel(now)
+  const headline = '巡星 Starwatch · ' + eventNames[type] + ' ' + dateLabel(now)
   const text =
     [week ? '近 7 天' : '近 24 小时', '共 ' + news.length + ' 个事件，精选 ' + items.length + ' 条'].join(
       '，'

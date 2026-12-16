@@ -25,15 +25,21 @@ import { CHANNELS, clip, cluster, dateKey, digest, titleOf, type NewsApi, type S
 import { publicError, publicUrl } from './http'
 import { purposes, tokenCount, unknownCount, CREDIT_SCALE } from '../shared/usage'
 
+// The packaged EXE can verify its renderer using a throwaway profile, without starting the scheduler.
+const selfCheck = app.isPackaged && process.env.STARWATCH_OFFLINE_CHECK === '1'
 const isTest = process.argv.includes('--tide-qa') && !app.isPackaged
 const portable = process.env.PORTABLE_EXECUTABLE_FILE
 const root = path.join(__dirname, 'ui')
 const iconPath = path.join(root, 'app.ico')
 const documentPath = path.join(root, 'index.html')
-const storePath = isTest ? path.resolve('.cache/qa-profile') : path.join(app.getPath('appData'), 'TideAiNews')
+const storePath = selfCheck
+  ? fs.mkdtempSync(path.join(app.getPath('temp'), 'Starwatch-check-'))
+  : isTest
+    ? path.resolve('.cache/qa-profile')
+    : path.join(app.getPath('appData'), 'TideAiNews')
 fs.mkdirSync(storePath, { recursive: true })
 app.setPath('userData', storePath)
-app.setName('知潮 AI')
+app.setName('巡星 Starwatch')
 app.setAppUserModelId('cn.tidenews.reader')
 const single = app.requestSingleInstanceLock()
 let win: BrowserWindow | null = null
@@ -69,8 +75,8 @@ function hideToTray(window: BrowserWindow) {
     store.set('hideTip', true)
     lastBalloon = undefined
     tray.displayBalloon({
-      title: '知潮 AI 已移到系统托盘',
-      content: '新闻更新和提醒会继续运行。右键托盘图标可退出知潮。',
+      title: '巡星 Starwatch 已移到系统托盘',
+      content: '新闻更新和提醒会继续运行。右键托盘图标可退出巡星。',
       noSound: true,
       respectQuietTime: true,
       iconType: 'info'
@@ -92,10 +98,10 @@ function createWindow() {
     fullscreenable: false,
     show: false,
     center: true,
-    title: '知潮 AI',
+    title: '巡星 Starwatch',
     autoHideMenuBar: true,
     icon: iconPath,
-    backgroundColor: store.prefs().theme === 'dark' ? '#18191d' : '#ffffff',
+    backgroundColor: store.prefs().theme === 'dark' ? '#12151b' : '#ffffff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       additionalArguments: ['--twitter', '--github'].filter((arg) => process.argv.includes(arg)),
@@ -143,7 +149,7 @@ function createWindow() {
     }
   })
   window.once('ready-to-show', () => {
-    if (!process.argv.includes('--tray') || !tray) window.show()
+    if (!selfCheck && (!process.argv.includes('--tray') || !tray)) window.show()
   })
   window.on('maximize', () => broadcast({ kind: 'max', maximized: true }))
   window.on('unmaximize', () => broadcast({ kind: 'max', maximized: false }))
@@ -163,13 +169,13 @@ function createWindow() {
     ready = false
     app.quit()
   })
-  window.loadFile(documentPath).catch(logError)
+  return window.loadFile(documentPath)
 }
 function trayMenu() {
   if (!tray) return
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: '打开知潮 AI', click: () => reveal() },
+      { label: '打开巡星 Starwatch', click: () => reveal() },
       { label: '阅读简报', click: () => reveal({ kind: 'show', view: 'brief' }) },
       {
         label: '立即刷新',
@@ -179,13 +185,13 @@ function trayMenu() {
       },
       { type: 'separator' },
       { label: '推送设置', click: () => reveal({ kind: 'show', view: 'settings' }) },
-      { label: '退出知潮', click: () => app.quit() }
+      { label: '退出巡星', click: () => app.quit() }
     ])
   )
 }
 function makeTray() {
   tray = new Tray(nativeImage.createFromPath(path.join(root, 'logo.png')).resize({ width: 32, height: 32 }))
-  tray.setToolTip('知潮 AI · 行业新闻')
+  tray.setToolTip('巡星 Starwatch · 行业新闻')
   tray.on('click', () => reveal())
   tray.on('balloon-click', () => {
     if (!lastBalloon) return reveal()
@@ -208,7 +214,7 @@ async function desktop(msg: Notice) {
   return '已提交至 Windows 通知区域'
 }
 function startup(enabled: boolean) {
-  if (!app.isPackaged || isTest) return
+  if (!app.isPackaged || isTest || selfCheck) return
   app.setLoginItemSettings({
     openAtLogin: enabled,
     path: portable || process.execPath,
@@ -314,7 +320,7 @@ function register() {
       const items = cluster(store.entries().filter((s) => s.savedAt)).sort((a, b) => b.savedAt - a.savedAt)
       if (!items.length) throw Error('暂无收藏')
       md =
-        '# 知潮 AI · 我的收藏\n\n' +
+        '# 巡星 Starwatch · 我的收藏\n\n' +
         items
           .map(
             (s) => '## ' + titleOf(s) + '\n\n' + s.sourceName + ' · ' + dateKey(s.published) + '\n\n' + s.url
@@ -329,7 +335,7 @@ function register() {
       title: '导出 Markdown',
       defaultPath: path.join(
         app.getPath('documents'),
-        '知潮-' +
+        '巡星-' +
           (type === 'saved' ? '收藏' : type === 'morning' ? '早报' : '周报') +
           '-' +
           dateKey(now) +
@@ -389,8 +395,24 @@ function register() {
 }
 async function setup() {
   Menu.setApplicationMenu(null)
-  session.defaultSession.setPermissionRequestHandler((_web, _permission, cb) => cb(false))
-  session.defaultSession.setPermissionCheckHandler(() => false)
+  // Local Font Access is used only from the font picker in our own top-level document.
+  const allowFonts = (
+    web: Electron.WebContents | null,
+    permission: string,
+    details: { isMainFrame: boolean; requestingUrl?: string }
+  ) =>
+    permission === 'local-fonts' &&
+    !!web &&
+    web === win?.webContents &&
+    details.isMainFrame &&
+    isReaderDocument(web.getURL(), documentPath) &&
+    isReaderDocument(details.requestingUrl || '', documentPath)
+  session.defaultSession.setPermissionRequestHandler((web, permission, cb, details) =>
+    cb(allowFonts(web, permission, details))
+  )
+  session.defaultSession.setPermissionCheckHandler((web, permission, _origin, details) =>
+    allowFonts(web, permission, details)
+  )
   session.defaultSession.on('will-download', (event) => event.preventDefault())
   store = new NewsStore(
     path.join(storePath, 'news.sqlite'),
@@ -403,6 +425,18 @@ async function setup() {
     },
     path.join(root, 'seed.json')
   )
+  if (selfCheck)
+    store.set('prefs', {
+      ...store.prefs(),
+      interval: 0,
+      images: false,
+      autoTranslate: false,
+      codexAutoTranslate: false,
+      morning: false,
+      weekly: false,
+      breaking: false,
+      channels: { desktop: false, wecom: false, server: false }
+    })
   const local = new LocalProcess()
   svc = new NewsService(store, {
     translateLocal: (lines) => local.translate(lines),
@@ -420,10 +454,10 @@ async function setup() {
       const scope = purpose === 'body' ? '仅翻译下一批' : '仅允许本次'
       const result = await dialog.showMessageBox(win, {
         type: 'warning',
-        title: '知潮 AI · Codex 额度保护',
+        title: '巡星 Starwatch · Codex 额度保护',
         message: reason + '，仍要继续吗？',
         detail:
-          '知潮 AI 今日已调用 ' +
+          '巡星 Starwatch 今日已调用 ' +
           totals.calls +
           ' 次，已知 ' +
           tokenCount(totals).toLocaleString('zh-CN') +
@@ -464,12 +498,37 @@ async function setup() {
     }
   })
   register()
+  if (selfCheck) {
+    const timeout = setTimeout(() => app.exit(2), 25000)
+    await createWindow()
+    if (!win || !isReaderDocument(win.webContents.getURL(), documentPath)) throw Error('自检窗口加载失败')
+    // Constant script in the packaged document only. No input, files or profile data are returned.
+    const ok = await win.webContents.executeJavaScript(`(async()=>{
+      const snapshot=await window.tide.snapshot()
+      while(!document.querySelector('.workspace .sidebar')) await new Promise(resolve=>setTimeout(resolve,50))
+      await document.fonts.ready
+      return !!snapshot.version && !snapshot.prefs.interval && document.title==='巡星 Starwatch' &&
+        (await document.fonts.load('500 14px "Nunito"','Starwatch')).length>0 &&
+        (await document.fonts.load('400 14px "LXGW 975 Yuan SC"','巡星')).length>0 &&
+        (await document.fonts.load('650 16px "LXGW 975 Yuan SC"','阅读')).length>0
+    })()`)
+    if (!ok) throw Error('界面自检失败')
+    store.close()
+    fs.writeFileSync(
+      path.join(storePath, 'check-result.json'),
+      JSON.stringify({ version: app.getVersion(), rendered: true, portable: !!portable }),
+      { flag: 'wx' }
+    )
+    clearTimeout(timeout)
+    app.exit(0)
+    return
+  }
   try {
     makeTray()
   } catch (e) {
     logError(e)
   }
-  createWindow()
+  void createWindow().catch(logError)
   svc.start()
   powerMonitor.on('resume', () => {
     void svc.tick().catch(logError)
@@ -504,7 +563,11 @@ if (!single) {
     .then(setup)
     .catch((e) => {
       logError(e)
-      dialog.showErrorBox('知潮 AI 未能启动', '请检查本机存储空间或关闭其他实例后重试。\n' + publicError(e))
+      if (!selfCheck)
+        dialog.showErrorBox(
+          '巡星 Starwatch 未能启动',
+          '请检查本机存储空间或关闭其他实例后重试。\n' + publicError(e)
+        )
       app.exit(1)
     })
 }

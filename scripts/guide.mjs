@@ -29,7 +29,7 @@ const sha = (bytes, encoding = 'hex') => createHash('sha256').update(bytes).dige
 function graphic(src) {
   ensureRegular(root, file(src))
   const bytes = fs.readFileSync(file(src))
-  if (src !== 'assets/mark.svg' && (!/^docs\/images\/\w+\.png$/.test(src) || sha(bytes) !== approved[src]))
+  if (!/^(?:assets\/starwatch|docs\/images\/\w+)\.png$/.test(src) || sha(bytes) !== approved[src])
     throw Error('请检查文档配图。')
   return 'data:image/' + (src.endsWith('.svg') ? 'svg+xml' : 'png') + ';base64,' + bytes.toString('base64')
 }
@@ -62,11 +62,11 @@ function inline(s, src) {
   }
   return html + escapeHTML(s.slice(p))
 }
-const imageInfo = graphic('assets/mark.svg')
+const imageInfo = graphic('assets/starwatch.png')
 function usageMarkdown(raw) {
   const lines = raw.trim().split(/\r?\n/).filter(Boolean)
   return [
-    '# 知潮 AI 使用说明',
+    '# 巡星 Starwatch 使用说明',
     lines[1],
     ...lines.slice(2).map((line) => (line.startsWith('· ') ? '- ' + line.slice(2) : '## ' + line))
   ].join('\n')
@@ -167,14 +167,14 @@ const layout = [
   "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; script-src 'sha256-" +
     sha(code, 'base64') +
     '\'">',
-  '<title>知潮 AI · 版本管理教程</title><link rel="icon" href="' +
+  '<title>巡星 Starwatch · 版本管理教程</title><link rel="icon" href="' +
     imageInfo +
     '"><style>' +
     styles +
     '</style></head><body>',
   '<a class="skip" href="#content">跳到正文</a><header><div class="head"><a href="#guide" class="brand"><img alt="" src="' +
     imageInfo +
-    '">知潮 AI <span>本地手册</span></a>',
+    '">巡星 Starwatch <span>本地手册</span></a>',
   '<nav aria-label="手册" id="tabs">' +
     navigation +
     '</nav><div class="actions"><button type="button" id="find">搜索 <kbd>Ctrl K</kbd></button><button type="button" id="print">打印</button></div></div></header>',
@@ -186,7 +186,11 @@ const layout = [
 const dest = file('版本管理教程.html')
 if (fs.existsSync(dest)) {
   ensureRegular(root, dest)
-  if (!fs.readFileSync(dest, 'utf8').includes('知潮 AI · 版本管理教程</title>'))
+  if (
+    !['知潮 AI', '巡星 Starwatch'].some((name) =>
+      fs.readFileSync(dest, 'utf8').includes(name + ' · 版本管理教程</title>')
+    )
+  )
     throw Error('同名文件不属于本工具，停止写入。')
 }
 fs.writeFileSync(dest, layout)

@@ -1,3 +1,4 @@
+import { typography } from '../shared/typography'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import fs from 'node:fs'
 import { builtins } from './sources'
@@ -56,7 +57,7 @@ export function preferences(raw: Partial<Preferences>): Preferences {
   return {
     theme,
     preference,
-    font: p.font === 'large' ? 'large' : 'normal',
+    ...typography(raw),
     motion: bool(p.motion),
     tray: bool(p.tray),
     startup: bool(p.startup),
@@ -266,8 +267,8 @@ export class NewsStore {
     return { wecom: !!this.secret('wecom'), server: !!this.secret('server'), ai: !!this.secret('ai') }
   }
   configure(input: Changes) {
-    const p = preferences(input.prefs),
-      old = this.prefs()
+    const old = this.prefs(),
+      p = preferences({ ...old, ...input.prefs })
     const apiChanged = input.keys?.ai !== undefined || p.aiUrl !== old.aiUrl || p.aiModel !== old.aiModel
     const codexChanged = p.codexModel !== old.codexModel
     const modelChanged =

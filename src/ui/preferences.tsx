@@ -1,9 +1,21 @@
+import { TypographySettings } from './typography'
 import { FilterReview, PublisherSettings } from './quality'
 import { AddTwitter } from './twitter'
 import { officialX, xIndex } from '../shared/official'
+import { motion } from 'motion/react'
 import { AiSettings } from './ai-settings'
 import React, { useState, useEffect } from 'react'
-import { App as AntApp, Button, Input, Modal, Segmented, Select, Slider, Switch } from 'antd'
+import {
+  useDialogs,
+  Button,
+  Input,
+  PasswordInput,
+  Modal,
+  Segmented,
+  Select,
+  Slider,
+  Switch
+} from './controls'
 import {
   Bell,
   BellRing,
@@ -16,6 +28,9 @@ import {
   FolderOpen,
   GitBranch,
   Laptop,
+  Languages,
+  Info,
+  Search,
   LockKeyhole,
   MessageCircle,
   Monitor,
@@ -39,7 +54,7 @@ import {
   type Secret,
   type Source
 } from '../shared/model'
-import { Empty, FocusHint, Header, IconBtn, SourceIcon, cx, useDesk } from './common'
+import { Empty, FocusHint, Header, IconBtn, SourceIcon, cx, usePageState, useDesk } from './common'
 
 function Group({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
@@ -109,6 +124,7 @@ function ReadingSettings() {
   const [filter, setFilter] = useState('')
   return (
     <>
+      <TypographySettings />
       <Group title="新闻过滤">
         <Option
           title="内容筛选"
@@ -149,16 +165,6 @@ function ReadingSettings() {
               { label: '深色', value: 'dark', icon: <Moon size={14} /> },
               { label: '跟随系统', value: 'system', icon: <Monitor size={14} /> }
             ]}
-          />
-        </Option>
-        <Option title="阅读字号">
-          <Segmented
-            options={[
-              { label: '标准', value: 'normal' },
-              { label: '较大', value: 'large' }
-            ]}
-            value={p.font}
-            onChange={(v) => void update({ font: v as typeof p.font })}
           />
         </Option>
         <Option title="交互动效" desc="控制窗口内的切换与过渡效果。">
@@ -238,7 +244,7 @@ function KeyPopup({ kind, close }: { kind: Secret | null; close: () => void }) {
     [url, setUrl] = useState(''),
     [model, setModel] = useState('')
   const [busy, setBusy] = useState(false)
-  const { modal } = AntApp.useApp()
+  const modal = useDialogs()
   useEffect(() => {
     if (kind) {
       set('')
@@ -279,17 +285,17 @@ function KeyPopup({ kind, close }: { kind: Secret | null; close: () => void }) {
     <Modal
       open
       title={title}
-      centered
+
       width={500}
       onCancel={close}
-      destroyOnHidden
+
       mask={{ closable: false }}
       footer={
         <div className="actions">
           {has && (
             <Button
               danger
-              type="text"
+              variant="ghost"
               onClick={() =>
                 modal.confirm({
                   title: '移除已保存的凭据？',
@@ -306,7 +312,7 @@ function KeyPopup({ kind, close }: { kind: Secret | null; close: () => void }) {
           <div className="spacer" />
           <Button onClick={close}>取消</Button>
           <Button
-            type="primary"
+            variant="default"
             onClick={() => void save()}
             loading={busy}
             disabled={(!has && !value.trim()) || (ai && (!url.trim() || !model.trim()))}
@@ -348,7 +354,7 @@ function KeyPopup({ kind, close }: { kind: Secret | null; close: () => void }) {
         )}
         <label>
           {placeholder}
-          <Input.Password
+          <PasswordInput
             autoComplete="new-password"
             maxLength={500}
             value={value}
@@ -369,7 +375,7 @@ function KeyPopup({ kind, close }: { kind: Secret | null; close: () => void }) {
 function ChannelRow({ channel: c, open }: { channel: Channel; open: (v: Secret) => void }) {
   const { prefs: p, update, data, run } = useDesk()
   const [busy, setBusy] = useState(false)
-  const { modal } = AntApp.useApp()
+  const modal = useDialogs()
   const has = c === 'desktop' || data.secrets[c]
   const Icon = c === 'desktop' ? Laptop : c === 'wecom' ? MessageCircle : BellRing
   const description =
@@ -414,7 +420,7 @@ function ChannelRow({ channel: c, open }: { channel: Channel; open: (v: Secret) 
       </div>
       <div className="option-controls">
         {c !== 'desktop' && (
-          <Button size="small" type={has ? 'text' : 'default'} onClick={() => open(c)}>
+          <Button size="small" variant={has ? 'ghost' : 'outline'} onClick={() => open(c)}>
             {has ? '修改' : '配置'}
           </Button>
         )}
@@ -538,9 +544,9 @@ function About() {
   return (
     <>
       <div className="about">
-        <img src="mark.svg" width="65" alt="" />
+        <img src="logo.png" width="65" alt="" />
         <div>
-          <h2>知潮 AI</h2>
+          <h2>巡星 Starwatch</h2>
           <span>Windows 桌面版 · v{data.version}</span>
         </div>
       </div>
@@ -555,7 +561,10 @@ function About() {
             查看说明
           </Button>
         </Option>
-        <Option title="开源许可" desc="界面使用 React、Ant Design、Motion 与 Lucide。">
+        <Option
+          title="开源许可"
+          desc="使用 shadcn/ui、Tailwind CSS 4、Motion、Lucide、霞鹜 975 圆体与 Nunito。"
+        >
           <Button
             icon={<BookOpenText size={15} />}
             onClick={() => void run(() => window.tide.control('licenses'))}
@@ -568,6 +577,8 @@ function About() {
         {Object.entries({
           快速搜索: 'Ctrl + K',
           立即刷新: 'Ctrl + R',
+          后退或前进: 'Alt + ← / →',
+          在列表中定位并打开报道: 'J / K · Enter',
           阅读时切换下一篇或上一篇: 'J / K',
           阅读时收藏或取消收藏: 'S',
           关闭阅读面板: 'Esc',
@@ -576,7 +587,7 @@ function About() {
           关闭窗口: 'Ctrl + W',
           完全退出: 'Alt + F4 / Ctrl + Q'
         }).map(([name, key]) => (
-          <Option key={key} title={name}>
+          <Option key={name} title={name}>
             <kbd>{key}</kbd>
           </Option>
         ))}
@@ -593,45 +604,69 @@ export function PreferencesScreen() {
   const [key, setKey] = useState<Secret | null>(null)
   return (
     <div className="settings-page">
-      <Header title="设置" />
-      <div className="pref-tabs">
-        {(
-          [
-            ['read', '阅读与同步'],
-            ['notify', '推送与提醒'],
-            ['translate', 'AI 翻译与摘要'],
-            ['about', '关于']
-          ] as const
-        ).map(([id, label]) => (
-          <button className={cx(id === tab && 'chosen')} key={id} onClick={() => go('settings', id)}>
-            {label}
-          </button>
-        ))}
+      <div className="settings-head page-title">
+        <div className="heading">
+          <h1>设置</h1>
+        </div>
+        <nav className="pref-tabs" aria-label="设置分区">
+          {(
+            [
+              ['read', '阅读与同步', BookOpenText],
+              ['notify', '推送与提醒', BellRing],
+              ['translate', 'AI 翻译与摘要', Languages],
+              ['about', '关于', Info]
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button
+              aria-current={id === tab ? 'page' : undefined}
+              className={cx(id === tab && 'chosen')}
+              key={id}
+              onClick={() => go('settings', id)}
+            >
+              <Icon size={16} />
+              {label}
+              {id === tab && (
+                <motion.span
+                  className="pref-active"
+                  layoutId="settings-tab"
+                  transition={{ type: 'spring', stiffness: 415, damping: 35 }}
+                />
+              )}
+            </button>
+          ))}
+        </nav>
       </div>
       {data.lockWarning && <div className="sync-hint">无法解密原有密钥，请用当前用户重新配置。</div>}
-      {tab === 'read' ? (
-        <ReadingSettings />
-      ) : tab === 'notify' ? (
-        <NotifySettings open={setKey} />
-      ) : tab === 'translate' ? (
-        <AiSettings open={setKey} />
-      ) : (
-        <About />
-      )}
+      <motion.section
+        key={tab}
+        initial={{ opacity: 0.6 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: data.prefs.motion ? 0.14 : 0 }}
+      >
+        {tab === 'read' ? (
+          <ReadingSettings />
+        ) : tab === 'notify' ? (
+          <NotifySettings open={setKey} />
+        ) : tab === 'translate' ? (
+          <AiSettings open={setKey} />
+        ) : (
+          <About />
+        )}
+      </motion.section>
       <KeyPopup kind={key} close={() => setKey(null)} />
     </div>
   )
 }
 export function Alerts() {
   const { data, read, prefs: p, archive } = useDesk()
-  const [mode, setMode] = useState('全部')
+  const [mode, setMode] = usePageState('delivery-mode', '全部')
   const target = CHANNELS.filter((c) => p.channels[c])
     .map((c) => channelNames[c])
     .join('、')
   const list = data.deliveries.filter((d) => mode === '全部' || (mode === '已提交') === d.ok)
   return (
     <div className="settings-page">
-      <Header title="通知中心">
+      <Header title="通知中心" sub={data.deliveries.length + ' 条记录'}>
         <FocusHint>推送设置</FocusHint>
       </Header>
       <div className="notice-summary">
@@ -707,18 +742,26 @@ const sourceLabels: Record<Source['group'], string> = {
 }
 export function Sources() {
   const { data, run, now, refresh, sync, go, page } = useDesk()
-  const [tab, setTab] = useState(page === 'twitter-sources' ? 'X 关注' : '全部'),
+  const [term, setTerm] = usePageState('sources-query', '')
+  const [tab, setTab] = usePageState('source-kind', page === 'twitter-sources' ? 'X 关注' : '全部'),
     [adding, setAdding] = useState(false),
     [busy, setBusy] = useState(false)
   const [url, setUrl] = useState(''),
     [name, setName] = useState(''),
     [lang, setLang] = useState<'zh' | 'en'>('zh'),
     [filter, setFilter] = useState(false)
-  const { modal } = AntApp.useApp()
+  const modal = useDialogs()
   const active = data.sources.filter((s) => s.enabled),
     failed = active.filter((s) => s.error)
   const subset = data.sources.filter(
-    (s) => tab === '全部' || tab === sourceLabels[s.group] || (tab === '异常' && s.enabled && s.error)
+    (s) =>
+      (tab === '全部' ||
+        tab === sourceLabels[s.group] ||
+        (tab === '异常' && s.enabled && s.error) ||
+        (tab === '已停用' && !s.enabled)) &&
+      (s.name + ' ' + new URL(s.url).hostname + ' ' + (s.group === 'twitter' ? s.id.slice(2) : ''))
+        .toLowerCase()
+        .includes(term.trim().toLowerCase())
   )
   async function add() {
     setBusy(true)
@@ -730,6 +773,7 @@ export function Sources() {
       setUrl('')
       setLang('zh')
       setFilter(false)
+      setTerm('')
       setTab('自定义')
     }
   }
@@ -761,7 +805,12 @@ export function Sources() {
         {tab === 'X 关注' ? (
           <AddTwitter />
         ) : (
-          <Button type="primary" icon={<Plus size={16} />} disabled={!!sync} onClick={() => setAdding(true)}>
+          <Button
+            variant="default"
+            icon={<Plus size={16} />}
+            disabled={!!sync}
+            onClick={() => setAdding(true)}
+          >
             添加订阅
           </Button>
         )}
@@ -771,18 +820,37 @@ export function Sources() {
           options={[
             '全部',
             ...Object.values(sourceLabels).filter((s) => s !== 'GitHub'),
+            '已停用',
             { value: '异常', label: '异常' + (failed.length ? ' ' + failed.length : '') }
           ]}
           value={tab}
           onChange={setTab}
         />
-        <span className="muted">关闭来源会同步隐藏对应新闻</span>
+        <div className="searchbox source-search">
+          <Search size={15} />
+          <input
+            placeholder="筛选来源或域名"
+            aria-label="筛选来源或域名"
+            value={term}
+            maxLength={100}
+            onChange={(e) => setTerm(e.target.value)}
+          />
+          {term && (
+            <button aria-label="清空来源筛选" onClick={() => setTerm('')}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="source-total">
+        <span>{subset.length} 个来源</span>
+        <span>关闭来源会同步隐藏对应新闻</span>
       </div>
       <div className="sources-grid">
         {subset.map((s) => (
           <div key={s.id} className={cx('source-card', !s.enabled && 'disabled')}>
             <div className="split">
-              <SourceIcon id={s.id} name={s.name} size={37} />
+              <SourceIcon id={s.id} name={s.name} size={31} />
               <div className="source-name-box">
                 <strong title={s.name}>{s.name}</strong>
                 <p title={s.url}>
@@ -840,12 +908,27 @@ export function Sources() {
       {!subset.length && (
         <Empty
           icon={tab === '异常' ? <ShieldCheck size={32} /> : <Rss size={30} />}
-          title={tab === '异常' ? '暂无异常来源' : '暂未添加订阅'}
-          desc={tab === '异常' ? '同步错误会在这里显示。' : '支持公开的 HTTPS RSS 和 Atom 订阅地址。'}
+          title={
+            term
+              ? '没有匹配的来源'
+              : tab === '异常'
+                ? '暂无异常来源'
+                : tab === '已停用'
+                  ? '所有来源都已启用'
+                  : '暂未添加订阅'
+          }
+          desc={
+            term
+              ? '试试其他名称或域名。'
+              : tab === '异常'
+                ? '同步错误会在这里显示。'
+                : tab === '已停用'
+                  ? '关闭的来源会显示在这里。'
+                  : '支持公开的 HTTPS RSS 和 Atom 订阅地址。'
+          }
         />
       )}
       <Modal
-        centered
         width={475}
         open={adding}
         onCancel={() => {

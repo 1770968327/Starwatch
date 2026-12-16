@@ -1,5 +1,7 @@
+import { ReaderFontMenu } from './typography'
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { Drawer, Tooltip, Image } from 'antd'
+import { Tooltip } from './controls'
+import { ReaderSurface, FigureViewer } from './reader-surface'
 import { motion } from 'motion/react'
 import {
   ArrowLeft,
@@ -12,7 +14,6 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
-  Type,
   BookOpen,
   List
 } from 'lucide-react'
@@ -98,14 +99,7 @@ function InlineImage({ id, index, alt }: { id: string; index: number; alt: strin
       data-preview={zoom ? 'open' : undefined}
       className={cx('inline-figure', src === null && 'skeleton')}
     >
-      {src && (
-        <Image
-          src={src}
-          alt={alt || '正文配图'}
-          classNames={{ popup: { root: 'article-photo-popup', mask: 'article-photo-mask' } }}
-          preview={{ cover: '放大查看', open: zoom, onOpenChange: setZoom }}
-        />
-      )}
+      {src && <FigureViewer src={src} alt={alt || '正文配图'} zoom={zoom} setZoom={setZoom} />}
     </div>
   )
 }
@@ -295,7 +289,9 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
       )
         return
       if (
-        document.querySelector('.ant-modal-wrap:not([style*="display: none"])') ||
+        document.querySelector(
+          '.sw-dialog[data-state="open"], [data-slot="popover-content"], [data-slot="select-content"]'
+        ) ||
         document.querySelector('.inline-figure[data-preview="open"]')
       )
         return
@@ -396,20 +392,9 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
       }[current.kind]
     : '正在读取正文'
   return (
-    <Drawer
-      open={open}
-      rootClassName="reading-layer"
-      placement="right"
-      size="100%"
-      closable={false}
-      keyboard={false}
-      onClose={close}
-      styles={{ body: { padding: 0 }, header: { display: 'none' } }}
-      mask={{ closable: true }}
-      destroyOnHidden
-    >
+    <ReaderSurface open={open} close={close}>
       {s && (
-        <div data-story={s.id} className={cx('reader', prefs.font === 'large' && 'large-font')}>
+        <div data-story={s.id} className="reader">
           <header className="reader-top">
             <button className="reader-back" onClick={close} aria-label="返回列表" title="返回列表 (Esc)">
               <ArrowLeft size={18} />
@@ -440,12 +425,7 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
                 <List size={17} />
               </IconBtn>
             )}
-            <IconBtn
-              label={prefs.font === 'large' ? '恢复字号' : '放大字号'}
-              onClick={() => void update({ font: prefs.font === 'large' ? 'normal' : 'large' })}
-            >
-              <Type size={17} />
-            </IconBtn>
+            <ReaderFontMenu />
             <Save s={s} />
             <span className="divider" />
             <WindowControls />
@@ -699,6 +679,6 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
           </footer>
         </div>
       )}
-    </Drawer>
+    </ReaderSurface>
   )
 }

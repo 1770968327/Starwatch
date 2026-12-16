@@ -31,7 +31,7 @@ export const git = (args, input, allow) => gitBytes(args, input, allow).toString
 export const nul = (args) => gitBytes(args).toString('utf8').split('\0').filter(Boolean)
 export function ensureRoot() {
   if (fs.realpathSync.native(git(['rev-parse', '--show-toplevel'])) !== fs.realpathSync.native(root))
-    throw Error('请在知潮 AI 的独立 Git 仓库操作。')
+    throw Error('请在巡星 Starwatch 的独立 Git 仓库操作。')
 }
 export function checkHookContent(name, text) {
   const expected = { 'pre-commit': '--staged', 'commit-msg': '--message "$1"', 'pre-push': '--push' }[name]

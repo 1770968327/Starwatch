@@ -70,7 +70,7 @@ async function run(restart) {
     const shot = async (name) => {
       await page.mouse.move(1, 1)
       await page.waitForTimeout(420)
-      await page.locator('.ant-message-notice').first().waitFor({ state: 'hidden' })
+      await page.locator('[data-sonner-toast]').first().waitFor({ state: 'hidden' })
       await overflow()
       await page.screenshot({ path: path.join(dir, name + '.png') })
     }
@@ -86,7 +86,7 @@ async function run(restart) {
         await page.evaluate(() =>
           [
             ...document.querySelectorAll(
-              '.frame,#news-body,.view-github,.project-tabs,.projects-topline,.project-categories,.project-tasks,.project-filters,.project-presets,.project-columns,.project-row,.project-main,.repo-body,.titlebar,.project-foot,.ant-modal'
+              '.frame,#news-body,.view-github,.project-tabs,.projects-topline,.project-categories,.project-tasks,.project-filters,.project-presets,.project-columns,.project-row,.project-main,.repo-body,.titlebar,.project-foot,.sw-dialog'
             )
           ]
             .filter((e) => e.scrollWidth > e.clientWidth + 1)
@@ -120,11 +120,9 @@ async function run(restart) {
       await page.locator('.project-' + field).click()
       if (field === 'lang') await shot('lang')
       for (const label of [options].flat())
-        await page
-          .locator('.ant-select-dropdown:visible .ant-select-item-option[title="' + label + '"]')
-          .click()
+        await page.locator('.sw-options:visible [role=option][title="' + label + '"]').click()
       await page.keyboard.press('Escape')
-      await page.locator('.ant-select-dropdown:visible').first().waitFor({ state: 'hidden' })
+      await page.locator('.sw-options:visible').first().waitFor({ state: 'hidden' })
     }
     async function advanced() {
       if (!(await page.locator('.project-created').isVisible())) await btn('更多筛选').click()

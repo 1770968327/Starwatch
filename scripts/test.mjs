@@ -573,7 +573,7 @@ test('mock outbound formats and acknowledgements (no network requests)', async (
   const docs = JSON.parse(got[0].body)
   assert.equal(docs.msgtype, 'markdown')
   assert.ok(docs.markdown.content.includes(sample.url))
-  assert.equal(new URLSearchParams(got[1].body).get('title'), '知潮 AI · 通道测试')
+  assert.equal(new URLSearchParams(got[1].body).get('title'), '巡星 Starwatch · 通道测试')
   const huge = Array.from({ length: 10 }, (_, i) => ({
     ...sample,
     title: '原标题'.repeat(70),
@@ -2601,6 +2601,47 @@ test('long articles pass through Codex CLI schemas in full, preserve every place
   } finally {
     svc.stop()
     cli.stop()
+    db.close()
+  }
+})
+
+test('排版偏好迁移已有字号，校验本机字体和数值边界', () => {
+  const legacy = preferences({ font: 'large', typeface: 'system' })
+  assert.deepEqual(
+    [legacy.chineseFont, legacy.latinFont, legacy.uiSize, legacy.newsSize, legacy.readerSize],
+    ['system', 'system', 14, 18, 20]
+  )
+  const fallback = preferences({
+    chineseFont: '字体",url(https://invalid.test)',
+    latinFont: 'a; width:0',
+    uiSize: NaN,
+    readerSize: Infinity,
+    newsSize: '21'
+  })
+  assert.deepEqual(fallback, preferences({}))
+  const bounds = preferences({
+    chineseFont: '霞鹜文楷',
+    latinFont: 'Calibri Light',
+    uiSize: 99,
+    readerSize: -12,
+    newsSize: 19.7
+  })
+  assert.deepEqual(
+    [bounds.chineseFont, bounds.latinFont, bounds.uiSize, bounds.newsSize, bounds.readerSize],
+    ['霞鹜文楷', 'Calibri Light', 17, 20, 14]
+  )
+  const db = new NewsStore(':memory:', { encrypt: () => '', decrypt: () => '' })
+  try {
+    db.set('prefs', { font: 'large', motion: false })
+    db.configure({ prefs: { latinFont: 'Georgia' } })
+    db.configure({ prefs: { uiSize: 15 } })
+    db.configure({ prefs: { newsSize: 16 } })
+    const current = db.prefs()
+    assert.deepEqual(
+      [current.latinFont, current.uiSize, current.newsSize, current.readerSize, current.motion],
+      ['Georgia', 15, 16, 20, false]
+    )
+  } finally {
     db.close()
   }
 })

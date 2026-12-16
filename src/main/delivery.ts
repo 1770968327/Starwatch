@@ -43,7 +43,7 @@ export function storyNotice(item: Story, type: 'breaking' | 'manual'): Notice {
         ? item.source.startsWith('x-')
           ? (officialX(item.source) ? 'X 官方 · ' : '') + item.sourceName + ' 发布新帖 · '
           : '重要快讯 · '
-        : '知潮 AI · ') + titleOf(item),
+        : '巡星 Starwatch · ') + titleOf(item),
     detail: teaser(summaryOf(item), 135) || item.sourceName,
     items: [item],
     storyId: item.id
@@ -378,7 +378,7 @@ export class Notifier {
 export function testNotice(): Notice {
   return {
     type: 'test',
-    title: '知潮 AI · ' + eventNames.test,
+    title: '巡星 Starwatch · ' + eventNames.test,
     detail: '这是一条测试通知。收到此消息表示通道可以使用。',
     items: []
   }

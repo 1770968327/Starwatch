@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { Button, Select, Switch, Tooltip } from 'antd'
+import { Button, Select, Switch, Tooltip } from './controls'
 import {
   Activity,
   CheckCircle2,
@@ -167,7 +167,7 @@ export function AiSettings({ open }: { open: (v: Secret) => void }) {
             <div className="provider-tools cli-tools">
               <Tooltip title="从 Codex CLI 刷新模型列表和登录状态">
                 <Button
-                  type="text"
+                  variant="ghost"
                   aria-label="刷新模型"
                   disabled={!!testing || scanning || saving}
                   icon={<RefreshCw size={15} className={scanning ? 'spin' : ''} />}
@@ -177,7 +177,7 @@ export function AiSettings({ open }: { open: (v: Secret) => void }) {
               <Select
                 aria-label="Codex 模型"
                 className="cli-model"
-                showSearch={{ optionFilterProp: ['label', 'value'] }}
+                showSearch
                 placeholder={scanning ? '检测中…' : '选择模型'}
                 loading={scanning}
                 disabled={!ready || !!testing || saving || scanning}
@@ -209,7 +209,7 @@ export function AiSettings({ open }: { open: (v: Secret) => void }) {
                 </Button>
               ) : (
                 <Button
-                  type="primary"
+                  variant="default"
                   aria-label="测试延迟"
                   icon={<Activity size={15} />}
                   disabled={!listed || scanning || saving || starting}
@@ -275,7 +275,7 @@ export function AiSettings({ open }: { open: (v: Secret) => void }) {
                 <Button
                   aria-label="验证连接"
                   aria-busy={checking}
-                  loading={checking ? { delay: 180 } : false}
+                  loading={checking}
                   disabled={checking}
                   onClick={() => void verify()}
                   title="仅请求模型列表，不提交文章内容"
@@ -284,7 +284,7 @@ export function AiSettings({ open }: { open: (v: Secret) => void }) {
                 </Button>
               )}
               <Button
-                type={configured ? 'default' : 'primary'}
+                variant={configured ? 'outline' : 'default'}
                 icon={<KeyRound size={14} />}
                 onClick={() => open('ai')}
               >

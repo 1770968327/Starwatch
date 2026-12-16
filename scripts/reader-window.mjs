@@ -75,9 +75,7 @@ export async function readerWindow({ app, page, profile, archive, dir }) {
     await pause(480)
     await page.screenshot({ path: path.join(dir, name + '.png'), animations: 'disabled' })
     if (await page.locator('.reader:visible').count()) {
-      const opacity = await page
-        .locator('.reading-layer .ant-drawer-content-wrapper')
-        .evaluate((el) => getComputedStyle(el).opacity)
+      const opacity = await page.locator('.reading-layer').evaluate((el) => getComputedStyle(el).opacity)
       assert.equal(opacity, '1')
     }
   }

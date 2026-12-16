@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { App as AntApp, Button, Input, Modal, Segmented, Select, Switch, Tooltip } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { useDialogs, Button, Input, Modal, Segmented, Select, Switch, Tooltip } from './controls'
 import {
   ChartColumn,
   ChevronLeft,
@@ -147,13 +147,29 @@ export function UsageEntry({ today, retry }: ReturnType<typeof useUsageToday>) {
 }
 
 function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab; close: () => void }) {
-  const { modal } = AntApp.useApp()
+  const modal = useDialogs()
   const { run } = useDesk()
   const [tab, setTab] = useState(initial)
   const [query, setQuery] = useState<UsageQuery>({ range: 'week', page: 1 })
   const [report, setReport] = useState<UsageReport>()
   const [error, setError] = useState('')
   const [draft, setDraft] = useState(() => newDraft(today.limits))
+  // The save reply and the usage refresh event can arrive in either order.
+  const savedLimits = useRef(today.limits)
+  const savingLimits = useRef(false)
+  const closeAfterSave = useRef(false)
+  const onSaving = () => {
+    savingLimits.current = true
+  }
+  const onSaved = (limits?: Limits) => {
+    savingLimits.current = false
+    if (limits) {
+      savedLimits.current = limits
+      setDraft(newDraft(limits))
+      if (closeAfterSave.current) close()
+    }
+    closeAfterSave.current = false
+  }
   const [loading, setLoading] = useState(true)
   const [byModel, setByModel] = useState(false)
   const [refresh, setRefresh] = useState(0)
@@ -162,11 +178,14 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
     setQuery((previous) => (previous.day ? { range: previous.range, page: 1 } : previous))
   }, [today.day])
   function dismiss() {
-    if (!edited(draft, today.limits)) return close()
+    if (savingLimits.current) {
+      closeAfterSave.current = true
+      return
+    }
+    if (!edited(draft, savedLimits.current)) return close()
     modal.confirm({
       title: '额度保护设置尚未保存',
-      transitionName: '',
-      maskTransitionName: '',
+
       content: '关闭后将继续使用原来的上限。',
       okText: '继续编辑',
       cancelText: '放弃更改',
@@ -204,7 +223,7 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
   }
   const content =
     tab === 'guard' ? (
-      <ProtectionSettings {...{ today, draft, setDraft }} />
+      <ProtectionSettings {...{ today, draft, setDraft, onSaving, onSaved }} />
     ) : error ? (
       <div className="usage-empty">
         {error}
@@ -222,10 +241,7 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
     // input while the budget controls are transparent.
     <Modal
       open
-      transitionName=""
-      maskTransitionName=""
-      centered
-      destroyOnHidden
+
       width={842}
       footer={null}
       onCancel={dismiss}
@@ -233,7 +249,7 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
       title={
         <div className="usage-heading">
           Codex 用量
-          <small>仅统计本机知潮 AI · 自 {dateKey(today.since)} 起</small>
+          <small>仅统计本机巡星 Starwatch · 自 {dateKey(today.since)} 起</small>
           <button
             className="account-link"
             title="在浏览器中查看整个账号的用量与重置时间"
@@ -421,7 +437,7 @@ function Overview({
         <div className="usage-empty">
           <ChartColumn size={29} />
           <h3>这段时间还没有调用</h3>
-          <p>知潮通过 Codex 测速、生成摘要或翻译全文后，用量会显示在这里。</p>
+          <p>巡星通过 Codex 测速、生成摘要或翻译全文后，用量会显示在这里。</p>
         </div>
       ) : (
         <>
@@ -574,7 +590,7 @@ function HistoryTable({
         <Select
           aria-label="筛选日期"
           placeholder="全部日期"
-          allowClear
+
           value={query.day}
           options={report.daily.map(({ day }) => ({ value: day, label: shortDay(day) }))}
           onChange={(day) => change({ day })}
@@ -582,7 +598,7 @@ function HistoryTable({
         <Select
           aria-label="筛选用途"
           placeholder="全部用途"
-          allowClear
+
           value={query.purpose}
           options={Object.entries(purposes).map(([value, label]) => ({ value, label }))}
           onChange={(v) => change({ purpose: v as Purpose | undefined })}
@@ -590,7 +606,7 @@ function HistoryTable({
         <Select
           aria-label="筛选模型"
           placeholder="全部模型"
-          allowClear
+
           value={query.model}
           options={report.models.map(({ model }) => ({ value: model, label: model }))}
           onChange={(model) => change({ model })}
@@ -598,7 +614,7 @@ function HistoryTable({
         <Select
           aria-label="筛选记录"
           placeholder="全部记录"
-          allowClear
+
           value={query.filter}
           options={[
             { value: 'issues', label: '异常请求' },
@@ -655,7 +671,7 @@ function HistoryTable({
         {pages > 1 && (
           <>
             <Button
-              type="text"
+              variant="ghost"
               size="small"
               aria-label="上一页"
               disabled={page === 1}
@@ -666,7 +682,7 @@ function HistoryTable({
               {page} / {pages}
             </span>
             <Button
-              type="text"
+              variant="ghost"
               size="small"
               aria-label="下一页"
               disabled={page >= pages}
@@ -702,8 +718,12 @@ function invalid(value: string, k: Metric) {
 function ProtectionSettings({
   today,
   draft,
-  setDraft
+  setDraft,
+  onSaving,
+  onSaved
 }: {
+  onSaving: () => void
+  onSaved: (limits?: Limits) => void
   today: UsageToday
   draft: Draft
   setDraft: (next: Draft) => void
@@ -717,6 +737,7 @@ function ProtectionSettings({
   const dirty = !!today.invalidLimits || edited(draft, limits)
   async function save() {
     if (saving || bad || !dirty) return
+    onSaving()
     setSaving(true)
     setError('')
     try {
@@ -726,9 +747,10 @@ function ProtectionSettings({
         credits: Number(draft.credits),
         hard: draft.hard
       })
-      setDraft(newDraft(result.limits))
+      onSaved(result.limits)
       notify('额度保护设置已保存')
     } catch (e) {
+      onSaved()
       setError(errText(e))
     } finally {
       setSaving(false)
@@ -834,7 +856,7 @@ function ProtectionSettings({
           和积分在请求结束后结算，最后一次可能超出上限。设置这两项中的任一上限后，上一笔未结算时不能发起新请求，缺少对应数据时按达到上限处理。
         </p>
         <p>
-          范围包括本机知潮发起的所有 Codex 模型调用。积分按 {RATE_DATE}{' '}
+          范围包括本机巡星发起的所有 Codex 模型调用。积分按 {RATE_DATE}{' '}
           的标准费率估算，无法反映账号实际扣款。API 服务与离线翻译不受影响。
         </p>
       </div>
@@ -845,7 +867,7 @@ function ProtectionSettings({
         <Button disabled={saving || (!dirty && !bad)} onClick={() => setDraft(newDraft(limits))}>
           撤销更改
         </Button>
-        <Button htmlType="submit" type="primary" loading={saving} disabled={bad || !dirty}>
+        <Button type="submit" variant="default" loading={saving} disabled={bad || !dirty}>
           保存上限
         </Button>
       </div>

@@ -171,7 +171,7 @@ try {
   const select = page.locator('.cli-model')
   const pick = async (label) => {
     await select.click()
-    await page.locator('.ant-select-dropdown:visible .cli-option').filter({ hasText: label }).first().click()
+    await page.locator('.sw-options:visible .cli-option').filter({ hasText: label }).first().click()
     await pause(480)
   }
   const go = async () => {

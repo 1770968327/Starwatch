@@ -90,7 +90,9 @@ async function run({ records, motion, small, first }) {
       await loc.waitFor()
       const state = await loc.evaluate((el) => {
         const r = el.getBoundingClientRect()
-        const mask = el.closest('.ant-modal-root')?.querySelector('.ant-modal-mask')
+        const mask = el.previousElementSibling?.matches('[data-slot=dialog-overlay]')
+          ? el.previousElementSibling
+          : document.querySelector('[data-slot=dialog-overlay]')
         const visible = (node) =>
           !!node?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
           +getComputedStyle(node).opacity === 1
@@ -116,9 +118,9 @@ async function run({ records, motion, small, first }) {
     }
     async function close(method) {
       if (method === 'mask') await page.mouse.click(14, 220)
-      else if (method === 'x') await box.locator('.ant-modal-close').click()
+      else if (method === 'x') await box.locator('[data-slot=dialog-close]').click()
       else await page.keyboard.press('Escape')
-      await page.locator('.ant-modal-wrap,.ant-modal-mask').first().waitFor({ state: 'hidden' })
+      await page.locator('.sw-dialog,[data-slot=dialog-overlay]').first().waitFor({ state: 'hidden' })
       await guard.click({ trial: true })
     }
     await btn('设置').click()
@@ -151,7 +153,7 @@ async function run({ records, motion, small, first }) {
         const cap = box.locator('#cap-calls')
         await cap.fill('5')
         await page.keyboard.press('Escape')
-        const confirm = page.locator('.ant-modal-confirm')
+        const confirm = page.locator('.confirm-dialog')
         await confirm.waitFor()
         await page.waitForTimeout(360)
         await visible(confirm)
@@ -173,9 +175,9 @@ async function run({ records, motion, small, first }) {
       await open('用量概览', link, 'Space')
       await close('escape')
       if (first && records) {
-        // This ordinary Ant modal still uses its native animations.
+        // Check the settings dialog as well as the nested confirmation.
         await btn('配置模型').click()
-        const config = page.locator('.ant-modal:has(.v-fields)')
+        const config = page.locator('.sw-dialog:has(.v-fields)')
         await config.waitFor()
         await page.waitForTimeout(400)
         await visible(config)

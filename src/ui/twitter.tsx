@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Button, Input, Modal, Select } from 'antd'
+import { Button, Input, Modal, Select } from './controls'
 import { ArrowUpRight, AtSign, RefreshCw, UserPlus, Zap } from 'lucide-react'
 import { officialX, xIndex } from '../shared/official'
-import { ago, dateKey, type Source } from '../shared/model'
+import { ago, dateKey, matches, type Source } from '../shared/model'
 import { SourceIcon, useDesk } from './common'
 
 export function AddTwitter() {
@@ -15,7 +15,7 @@ export function AddTwitter() {
     setBusy(true)
     const ok = await run(
       () => window.tide.source('add', { group: 'twitter', url: url.trim() }),
-      '已在知潮 AI 关注该账号'
+      '已在巡星 Starwatch 关注该账号'
     )
     if (ok) {
       setOpen(false)
@@ -26,12 +26,12 @@ export function AddTwitter() {
   }
   return (
     <>
-      <Button type="primary" icon={<UserPlus size={16} />} disabled={!!sync} onClick={() => setOpen(true)}>
+      <Button variant="default" icon={<UserPlus size={16} />} disabled={!!sync} onClick={() => setOpen(true)}>
         添加关注
       </Button>
       <Modal
         open={open}
-        centered
+
         title="关注 X 账号"
         width={440}
         okText="添加关注"
@@ -58,7 +58,7 @@ export function AddTwitter() {
               }}
             />
           </label>
-          <small>仅在知潮 AI 订阅公开帖文，不会操作你的 X 账号。首次同步不推送旧帖。</small>
+          <small>仅在巡星 Starwatch 订阅公开帖文，不会操作你的 X 账号。首次同步不推送旧帖。</small>
         </div>
       </Modal>
     </>
@@ -79,7 +79,12 @@ export function TwitterPanel({
   const handle = selected
     ? '@' + (xIndex.get(selected.id)?.handle || new URL(selected.url).pathname.split('/')[1])
     : ''
-  const many = sources.length > 7
+  const many = sources.length > 9
+  const posts = data.entries.filter(
+    (s) => sources.some((x) => x.id === s.source) && !s.readAt && !matches(s, prefs.blocked)
+  )
+  const unread = new Map<string, number>()
+  for (const row of posts) unread.set(row.source, (unread.get(row.source) || 0) + 1)
   const priority = selected ? !!officialX(selected.id) : sources.some((s) => officialX(s.id))
   const label = (s: Source) => xIndex.get(s.id)?.name || s.name
   const success = selected ? selected.lastSuccess : Math.max(0, ...sources.map((s) => s.lastSuccess || 0))
@@ -102,7 +107,7 @@ export function TwitterPanel({
     <>
       <section className="twitter-panel">
         <div className="twitter-account">
-          <SourceIcon id="x-profile" name="X" size={44} />
+          <SourceIcon id="x-profile" name="X" size={32} />
           <div className="twitter-name">
             <div className="actions">
               {many ? (
@@ -137,10 +142,11 @@ export function TwitterPanel({
               )}
             </p>
           </div>
-          <div className="spacer" />
+        </div>
+        <div className="x-tools">
           {selected && (
             <Button
-              icon={<ArrowUpRight size={16} />}
+              icon={<ArrowUpRight size={14} />}
               onClick={() => void run(() => window.tide.profile(selected.id))}
             >
               查看主页
@@ -153,7 +159,8 @@ export function TwitterPanel({
         {!many && sources.length > 1 && (
           <div className="x-accounts" role="group" aria-label="筛选 X 账号">
             <button aria-pressed={!selected} onClick={() => choose('')}>
-              全部
+              <span>全部</span>
+              <small>{posts.length || '–'}</small>
             </button>
             {sources.map((s) => (
               <button
@@ -162,8 +169,9 @@ export function TwitterPanel({
                 title={s.name + (officialX(s.id) ? ' · 官方账号，最高提醒优先级' : '')}
                 onClick={() => choose(s.id)}
               >
-                {officialX(s.id) && <Zap size={12} fill="currentColor" aria-hidden="true" />}
-                {label(s)}
+                <span className="truncate">{label(s)}</span>
+                {officialX(s.id) && <Zap size={13} fill="currentColor" aria-hidden="true" />}
+                <small title="未读">{unread.get(s.id) || '–'}</small>
                 {!!s.error && <i className="x-issue" title={s.error} />}
               </button>
             ))}

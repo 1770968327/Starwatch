@@ -1,9 +1,12 @@
 {
-  "docs/images/overview.png": "53f780df20ad1de6551303d4fe0969d33d35e0f32974eb233a7d98addb659ec4",
-  "docs/images/projects.png": "1714466aa0b565a4218c017cd1d69b384ef9eaafb7ff694ef1c2f498765a216f",
-  "docs/images/reading.png": "a26e9be89ede2b564a1c75091d9f2853fe7c2101dff51258b95c916679d23d02",
-  "docs/images/usage.png": "963cdfc47005ec0cf9229dbb567aa12f11bf79da21ec940b0ca14565d503c9bd",
+  "docs/images/overview.png": "5592ed60bf703dfd0d317016ea3bfda40b652daed00bbd983394bbe51532485d",
+  "docs/images/projects.png": "11e5325e18b344983ea58f006ae1df8d635eb29fc1c67862a38a9854eced2cec",
+  "docs/images/reading.png": "81bd6447cf9c115f6af4fbf51e7f364506e12265bf215c69b772fac5f5357656",
+  "docs/images/usage.png": "49d4088ae03687c180af3781260d5c291255285b330bc41ff854395e789934d5",
   "assets/blue.png": "e9829b7bdd48fc5a42cebd06c0de54f0522ea6dcd323d88c622b9f59055f081f",
   "assets/gold.png": "12518a43bf169462069128f398c6529b6d3c42f95da626d4e9a089735e749787",
-  "assets/wave.png": "dd4327b95d46f863efe6950323634408af51834ac10a72e66f5839cdcbaeb318"
+  "assets/wave.png": "dd4327b95d46f863efe6950323634408af51834ac10a72e66f5839cdcbaeb318",
+  "assets/starwatch.png": "b24a116369d3259003e33d74fba74808aa1f88aaa362a7d92c78c696bcc946a7",
+  "assets/orbit.png": "a61fe579a0c7305d14588bc24f4d38b5f6bdd887d37ddc1f1ea67217229b035e",
+  "docs/images/typography.png": "a679b86471f2e9ceab86141735a76f00085636ab10d62bf3537ccac8196f110c"
 }

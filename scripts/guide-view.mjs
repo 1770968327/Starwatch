@@ -70,7 +70,7 @@ export function startReader() {
       })
       toc.replaceChildren(...links)
       $('#top').href = '#' + page.id
-      document.title = '知潮 AI · ' + page.dataset.title + '手册'
+      document.title = '巡星 Starwatch · ' + page.dataset.title + '手册'
       current = page
       last = null
     }

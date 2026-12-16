@@ -1,10 +1,11 @@
+import { filenames } from './fonts.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { extractFile, listPackage } from '@electron/asar'
 
-const filename = '知潮AI.exe'
+const filename = '巡星Starwatch.exe'
 const exe = path.resolve('release', filename)
 const archive = path.resolve('release', 'win-unpacked', 'resources', 'app.asar')
 const out = path.resolve(filename)
@@ -24,7 +25,13 @@ const mustShip = [
   ...Object.keys(JSON.parse(fs.readFileSync('assets/translation-model/hashes.json', 'utf8')).hashes).map(
     (f) => 'out/translation-model/' + f
   ),
+  ...filenames.map((name) => 'out/ui/' + name),
   'out/ui/app.css',
+  'out/ui/theme.css',
+  'out/ui/index.html',
+  'out/ui/logo.png',
+  'out/ui/app.ico',
+  'out/ui/orbit.webp',
   'out/ui/app.js',
   'out/ui/seed.json',
   'out/ui/使用说明.txt',
@@ -49,7 +56,7 @@ assert.equal(header.toString(), 'MZ')
 const size = fs.statSync(exe).size
 assert.ok(size > 40000000)
 const checksum = await hashFile(exe)
-const manifest = path.resolve('知潮AI.sha256')
+const manifest = path.resolve('巡星Starwatch.sha256')
 if (fs.existsSync(out)) {
   assert.ok(fs.lstatSync(out).isFile() && !fs.lstatSync(out).isSymbolicLink())
   const previous = await hashFile(out)

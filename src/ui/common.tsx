@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { Button, Modal, Radio, Tooltip } from 'antd'
+import { Button, Modal, Tooltip } from './controls'
+import { RadioGroup, RadioGroupItem } from './components/ui/radio-group'
 import { motion } from 'motion/react'
 import {
   Bookmark,
@@ -43,6 +44,8 @@ export interface Desk {
   now: number
   prefs: Preferences
   items: Cluster[]
+  memory: Map<string, unknown>
+  viewAccount: (id: string) => void
   page: Navigation
   tab: SettingsSection
   go: (v: Navigation, section?: SettingsSection) => void
@@ -61,6 +64,15 @@ export interface Desk {
 }
 export const Ctx = createContext<Desk | null>(null)
 export const useDesk = () => useContext(Ctx)!
+// Per-navigation memory lives in RAM only. Filters and list limits travel with the page.
+export function usePageState<T>(name: string, initial: T) {
+  const { memory } = useDesk()
+  const [value, set] = useState<T>(() => (memory.has(name) ? (memory.get(name) as T) : initial))
+  React.useLayoutEffect(() => {
+    memory.set(name, value)
+  }, [memory, name, value])
+  return [value, set] as const
+}
 export const cx = (...args: (string | boolean | undefined | null)[]) => args.filter(Boolean).join(' ')
 export const asGroup = (s: Story): Cluster => ({ ...s, related: (s as Cluster).related || [] })
 export const members = (s: Story) => [s, ...((s as Cluster).related || [])]
@@ -75,8 +87,8 @@ export const fade = {
 }
 export const ease = [0.24, 0.78, 0.26, 1] as const
 export const topicColor: Record<string, string> = {
-  大模型: '#f06332',
-  产品应用: '#357be7',
+  大模型: '#5484e8',
+  产品应用: '#9565cf',
   开源项目: '#209779',
   前沿研究: '#0e9caf',
   算力硬件: '#c89323',
@@ -207,7 +219,7 @@ export function IconBtn({
   ...props
 }: React.ComponentProps<'button'> & { label: string }) {
   return (
-    <Tooltip title={label} mouseEnterDelay={0.5}>
+    <Tooltip title={label}>
       <button type="button" className={cx('icon-btn', className)} aria-label={label} {...props}>
         {children}
       </button>
@@ -398,7 +410,7 @@ export function ShareModal({ value, close }: { value: Share | null; close: () =>
     <Modal
       open={!!value}
       title="发送到手机"
-      centered
+
       width={440}
       onCancel={close}
       mask={{ closable: !busy }}
@@ -410,15 +422,21 @@ export function ShareModal({ value, close }: { value: Share | null; close: () =>
       {testable ? (
         <div className="v-fields">
           <p>{value?.label}</p>
-          <Radio.Group className="radio-stack" value={choose} onChange={(e) => setChoose(e.target.value)}>
+          <RadioGroup
+            className="radio-stack"
+            value={choose}
+            onValueChange={(v) => setChoose(v as Channel)}
+            aria-label="发送渠道"
+          >
             {(['server', 'wecom'] as const)
               .filter((c) => data.secrets[c])
               .map((c) => (
-                <Radio key={c} value={c}>
+                <label key={c}>
+                  <RadioGroupItem value={c} />
                   {channelNames[c]}
-                </Radio>
+                </label>
               ))}
-          </Radio.Group>
+          </RadioGroup>
           <small>
             {choose === 'wecom'
               ? '将立即发送给该企业微信群的所有成员。'
@@ -465,10 +483,10 @@ export function Archive({ record, close }: { record: Delivery | null; close: () 
     <Modal
       open={!!record}
       title={record?.title}
-      centered
+
       width={600}
       onCancel={close}
-      destroyOnHidden
+
       footer={null}
     >
       {record && (

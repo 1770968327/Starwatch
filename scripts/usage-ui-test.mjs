@@ -202,9 +202,9 @@ try {
   const choose = async (text) =>
     click(
       dialog
-        .locator('.ant-segmented-item-label')
+        .locator('.segment [role=tab]')
         .getByText(text, { exact: true })
-        .or(dialog.locator('.ant-segmented-item-label').filter({ hasText: new RegExp('^' + text + '$') }))
+        .or(dialog.locator('.segment [role=tab]').filter({ hasText: new RegExp('^' + text + '$') }))
         .first()
     )
   const stats = () => page.evaluate(() => window.tide.usageToday())
@@ -338,7 +338,7 @@ try {
   assert.equal(await dialog.locator('.usage-plot button').count(), 30)
   await shot('month')
   await dialog.locator('.prev-month').click()
-  await click(page.locator('.ant-select-dropdown:visible .ant-select-item-option').first())
+  await click(page.locator('.sw-options:visible [role=option]').first())
   assert.ok(await dialog.locator('.usage-summary').isVisible())
   await click(tab('额度保护'))
   await fill('每日调用次数上限', '1.25')

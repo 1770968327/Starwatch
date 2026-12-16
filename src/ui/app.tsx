@@ -1,43 +1,14 @@
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import React, { useState, useMemo, useCallback, useEffect, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { App as AntApp, Button, ConfigProvider, theme as themeKit, Tooltip } from 'antd'
-import zhCN from 'antd/locale/zh_CN'
-import { motion, MotionConfig, AnimatePresence } from 'motion/react'
+import { Button, Controls, inform, Tooltip } from './controls'
+import { motion, MotionConfig, useReducedMotion } from 'motion/react'
+import { ArrowLeft, ArrowRight, Bell, CircleAlert, LoaderCircle, Moon, RefreshCw, Sun } from 'lucide-react'
 import {
-  Antenna,
-  AtSign,
-  Bell,
-  Bookmark,
-  BookOpenText,
-  ChevronRight,
-  CircleAlert,
-  Compass,
-  FileText,
-  GitBranch,
-  History,
-  LoaderCircle,
-  Moon,
-  PanelLeft,
-  Radio,
-  RefreshCw,
-  Rss,
-  Search,
-  Settings,
-  Sun,
-  X
-} from 'lucide-react'
-import {
-  TOPICS,
   ago,
   cluster,
   defaults,
-  matches,
-  norm,
-  searchable,
-  titleOf,
   visibleEntries,
   type Changes,
-  type Cluster,
   type Navigation,
   type Preferences,
   type Progress,
@@ -56,9 +27,7 @@ import {
   cx,
   ease,
   errText,
-  fade,
   members,
-  topicColor,
   useDesk,
   type Desk,
   type Share
@@ -66,22 +35,10 @@ import {
 import { Home, NewsPage, Brief, Reader, TwitterPage } from './reading'
 import { GitHubPage } from './projects'
 import { Alerts, PreferencesScreen, Sources } from './preferences'
+import { useTypography } from './typography'
 import './style.css'
 
-const menu = [
-  { id: 'home', text: '今日速览', icon: Compass },
-  { id: 'twitter', text: 'X 关注', icon: AtSign },
-  { id: 'timeline', text: '实时快讯', icon: Radio },
-  { id: 'brief', text: '新闻简报', icon: BookOpenText },
-  { id: 'github', text: 'GitHub 项目', icon: GitBranch },
-  { id: 'following', text: '我的关注', icon: Antenna },
-  { id: 'saved', text: '我的收藏', icon: Bookmark },
-  { id: 'history', text: '阅读历史', icon: History }
-] as const
-const bottom = [
-  { id: 'sources', text: '订阅源', icon: Rss },
-  { id: 'settings', text: '设置', icon: Settings }
-] as const
+import { Sidebar, SearchField } from './navigation'
 const start: Snapshot = {
   entries: [],
   sources: [],
@@ -93,252 +50,14 @@ const start: Snapshot = {
   version: '',
   offlineSeed: 0
 }
-function logo() {
-  return (
-    <div className="brand">
-      <img alt="" src="mark.svg" />
-      <span>
-        知潮 <b>AI</b>
-      </span>
-    </div>
-  )
-}
-function Sidebar({ compact }: { compact: boolean }) {
-  const { page, items, go, data, prefs, tab } = useDesk()
-  const pushing = page === 'settings' && tab === 'notify'
-  const counts = useMemo(
-    () => ({
-      twitter: data.entries.filter(
-        (s) =>
-          s.source.startsWith('x-') &&
-          !s.readAt &&
-          !matches(s, prefs.blocked) &&
-          data.sources.some((src) => src.enabled && src.id === s.source)
-      ).length,
-      saved: cluster(data.entries.filter((s) => s.savedAt)).length,
-      following: items.filter((s) => matches(s, prefs.watches) && !s.readAt).length,
-      sources: data.sources.filter((s) => s.enabled).length
-    }),
-    [data, items, prefs]
-  )
-  const Nav = (v: (typeof menu)[number] | (typeof bottom)[number]) => {
-    const selected = (v.id === page || (v.id === 'sources' && page === 'twitter-sources')) && !pushing,
-      Icon = v.icon
-    const count = counts[v.id as keyof typeof counts]
-    return (
-      <Tooltip title={compact ? v.text : null} placement="right" key={v.id}>
-        <button
-          className={cx('nav-item', selected && 'selected')}
-          onClick={() => go(v.id)}
-          aria-label={v.text}
-          aria-current={selected ? 'page' : undefined}
-        >
-          {selected && (
-            <motion.span
-              layoutId="nav-highlight"
-              className="nav-highlight"
-              transition={{ type: 'spring', damping: 31, stiffness: 385 }}
-            />
-          )}
-          <Icon className="nav-icon" size={18} strokeWidth={selected ? 2.15 : 1.85} />
-          <span className="nav-label">{v.text}</span>
-          {!!count && <span className="nav-count">{count > 99 ? '99+' : count}</span>}
-        </button>
-      </Tooltip>
-    )
-  }
-  return (
-    <aside className="sidebar">
-      {logo()}
-      <div className="side-scroll">
-        <nav>{menu.map(Nav)}</nav>
-        <div className="side-title">
-          <span>新闻分类</span>
-        </div>
-        <nav className="topics">
-          {TOPICS.map((t) => (
-            <Tooltip title={compact ? t : null} placement="right" key={t}>
-              <button
-                className={cx('nav-item', page === t && 'selected')}
-                aria-label={t}
-                aria-current={page === t ? 'page' : undefined}
-                onClick={() => go(t)}
-              >
-                {page === t && (
-                  <motion.span
-                    layoutId="nav-highlight"
-                    className="nav-highlight"
-                    transition={{ type: 'spring', damping: 32, stiffness: 385 }}
-                  />
-                )}
-                <span className="category-dot" style={{ backgroundColor: topicColor[t] }} />
-                <span className="nav-label">{t}</span>
-              </button>
-            </Tooltip>
-          ))}
-        </nav>
-      </div>
-      <nav className="side-bottom">
-        {Nav(bottom[0])}
-        <Tooltip title={compact ? '推送设置' : null} placement="right">
-          <button
-            className={cx('nav-item', pushing && 'selected')}
-            aria-label="推送设置"
-            aria-current={pushing ? 'page' : undefined}
-            onClick={() => go('settings', 'notify')}
-          >
-            {pushing && (
-              <motion.span
-                layoutId="nav-highlight"
-                className="nav-highlight"
-                transition={{ type: 'spring', damping: 31, stiffness: 385 }}
-              />
-            )}
-            <Bell className="nav-icon" size={18} strokeWidth={1.85} />
-            <span className="nav-label">推送设置</span>
-          </button>
-        </Tooltip>
-        {Nav(bottom[1])}
-      </nav>
-    </aside>
-  )
-}
-function SearchField({ query }: { query: string }) {
-  const { search, items, read, page } = useDesk()
-  const input = useRef<HTMLInputElement>(null)
-  const [q, setQ] = useState(''),
-    [focus, setFocus] = useState(false),
-    [pos, setPos] = useState(-1)
-  useEffect(() => {
-    setQ(page === 'search' ? query : '')
-  }, [page, query])
-  useEffect(() => {
-    function key(e: KeyboardEvent) {
-      if (
-        e.ctrlKey &&
-        e.key.toLowerCase() === 'k' &&
-        !document.querySelector('.ant-modal-wrap:not([style*="display: none"]),.ant-drawer-open')
-      ) {
-        e.preventDefault()
-        input.current?.focus()
-        input.current?.select()
-      }
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [])
-  const found = useMemo(
-    () => (q.trim() ? items.filter((s) => searchable(s).includes(norm(q))).slice(0, 5) : []),
-    [q, items]
-  )
-  const apply = (text: string) => {
-    setQ(text)
-    setFocus(false)
-    input.current?.blur()
-    search(text)
-  }
-  function select(story: Cluster) {
-    setFocus(false)
-    input.current?.blur()
-    read(story, found)
-  }
-  return (
-    <div className={cx('searchbox', focus && 'focused')}>
-      <Search size={16} strokeWidth={2} />
-      <input
-        ref={input}
-        placeholder="搜索新闻、来源或话题"
-        maxLength={72}
-        value={q}
-        aria-label="搜索新闻、来源或话题"
-        onChange={(e) => {
-          setQ(e.target.value)
-          setPos(-1)
-        }}
-        onFocus={() => {
-          setFocus(true)
-          setPos(-1)
-        }}
-        onBlur={() => setFocus(false)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
-          if (e.key === 'Escape') {
-            input.current?.blur()
-            setQ(page === 'search' ? query : '')
-          }
-          if (e.key === 'ArrowDown') {
-            e.preventDefault()
-            setPos((i) => Math.min(found.length - 1, i + 1))
-          }
-          if (e.key === 'ArrowUp') {
-            e.preventDefault()
-            setPos((i) => Math.max(-1, i - 1))
-          }
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            if (pos >= 0 && found[pos]) select(found[pos])
-            else if (q.trim()) apply(q.trim())
-          }
-        }}
-      />
-      {q ? (
-        <button
-          aria-label="清空搜索"
-          onMouseDown={(ev) => ev.preventDefault()}
-          onClick={() => {
-            setQ('')
-            input.current?.focus()
-          }}
-        >
-          <X size={14} />
-        </button>
-      ) : (
-        <kbd>Ctrl K</kbd>
-      )}
-      <AnimatePresence>
-        {focus && (
-          <motion.div className="search-panel" {...fade} onMouseDown={(e) => e.preventDefault()}>
-            {q.trim() ? (
-              <>
-                {found.map((s, i) => (
-                  <button key={s.id} className={pos === i ? 'found' : ''} onClick={() => select(s)}>
-                    <FileText size={15} />
-                    <span>{titleOf(s)}</span>
-                    <small>{s.sourceName}</small>
-                  </button>
-                ))}
-                <button className="see" onClick={() => apply(q.trim())}>
-                  <Search size={14} />
-                  <span>搜索全部「{q.trim()}」</span>
-                  <ChevronRight size={14} />
-                </button>
-              </>
-            ) : (
-              <>
-                <strong>常用话题</strong>
-                <div className="chips">
-                  {['OpenAI', 'DeepSeek', '机器人', '多模态', 'AI 编程', '开源'].map((t) => (
-                    <button key={t} onClick={() => apply(t)}>
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
 function Bar({
-  compact,
-  collapse,
   dark,
+  back,
+  forward,
   query
 }: {
-  compact: boolean
-  collapse: () => void
+  back?: () => void
+  forward?: () => void
   dark: boolean
   query: string
 }) {
@@ -355,9 +74,14 @@ function Bar({
         : '立即同步'
   return (
     <div className="titlebar">
-      <IconBtn label={compact ? '展开侧栏' : '收起侧栏'} onClick={collapse}>
-        <PanelLeft size={18} />
-      </IconBtn>
+      <div className="history-buttons flex items-center">
+        <IconBtn label="后退  Alt ←" disabled={!back} onClick={back}>
+          <ArrowLeft size={16} />
+        </IconBtn>
+        <IconBtn label="前进  Alt →" disabled={!forward} onClick={forward}>
+          <ArrowRight size={16} />
+        </IconBtn>
+      </div>
       {page === 'github' ? (
         <div id="project-tools" />
       ) : (
@@ -415,11 +139,20 @@ function Workspace({
   reload: () => Promise<void>
   dark: boolean
 }) {
-  const { message } = AntApp.useApp()
   const [now, setNow] = useState(Date.now)
-  const [page, setPage] = useState<Navigation>(window.tide?.initialView || 'home'),
-    [tab, setTab] = useState<SettingsSection>('read'),
-    [query, setQuery] = useState('')
+  type Place = {
+    page: Navigation
+    tab: SettingsSection
+    query: string
+    top: number
+    memory: Map<string, unknown>
+  }
+  const [trail, setTrail] = useState<{ past: Place[]; current: Place; future: Place[] }>(() => ({
+    past: [],
+    current: { page: window.tide?.initialView || 'home', tab: 'read', query: '', top: 0, memory: new Map() },
+    future: []
+  }))
+  const { page, tab, query } = trail.current
   const [share, setShare] = useState<Share | null>(null)
   const [record, setRecord] = useState<Delivery | null>(null)
   const [compact, setCompact] = useState(() => localStorage.getItem('compact') === '1')
@@ -428,12 +161,8 @@ function Workspace({
   const [queue, setQueue] = useState<Story[]>([])
   const scroller = useRef<HTMLElement>(null)
   const { prefs } = data
-  const notify = useCallback(
-    (txt: string, kind: 'success' | 'error' | 'info' = 'success') => {
-      void message.open({ content: txt, type: kind, duration: kind === 'error' ? 4 : 2.2 })
-    },
-    [message]
-  )
+  const reduce = useReducedMotion()
+  const notify = inform
   const run = useCallback(
     async (fn: () => Promise<any>, ok?: string) => {
       try {
@@ -496,19 +225,42 @@ function Workspace({
     },
     [mark]
   )
-  const go = useCallback((next: Navigation, section?: SettingsSection) => {
-    setPage(next)
-    setActive(null)
-    if (next === 'settings') setTab(section || 'read')
-    scroller.current?.scrollTo(0, 0)
-  }, [])
-  const search = useCallback(
-    (text: string) => {
-      setQuery(text.trim())
-      go('search')
+  const navigate = useCallback(
+    (next: Navigation, section: SettingsSection = 'read', q = '', account = '') => {
+      setActive(null)
+      const top = scroller.current?.scrollTop || 0
+      setTrail((t) => {
+        const current: Place = {
+          page: next,
+          tab: section,
+          query: q,
+          top: 0,
+          memory: new Map(account ? [['twitter', account]] : [])
+        }
+        if (next === t.current.page && section === t.current.tab && q === t.current.query && !account)
+          return { ...t, current: { ...current, memory: t.current.memory } }
+        return { current, past: [...t.past.slice(-39), { ...t.current, top }], future: [] }
+      })
     },
-    [go]
+    []
   )
+  const go = useCallback((next: Navigation, section?: SettingsSection) => navigate(next, section), [navigate])
+  const search = useCallback((text: string) => navigate('search', 'read', text.trim()), [navigate])
+  const travel = useCallback((back: boolean) => {
+    const top = scroller.current?.scrollTop || 0
+    setTrail((t) => {
+      const source = back ? t.past : t.future
+      if (!source.length) return t
+      return {
+        current: source[source.length - 1],
+        past: back ? source.slice(0, -1) : [...t.past, { ...t.current, top }],
+        future: back ? [...t.future, { ...t.current, top }] : source.slice(0, -1)
+      }
+    })
+  }, [])
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = trail.current.top
+  }, [trail.current])
   const ref = useRef({ items, data, read, go })
   ref.current = { items, data, read, go }
   useEffect(() => {
@@ -549,7 +301,7 @@ function Workspace({
   const update = useCallback(
     async (p: Partial<Preferences>, keys?: Changes['keys']) =>
       run(async () => {
-        await window.tide.configure({ prefs: { ...ref.current.data.prefs, ...p }, keys })
+        await window.tide.configure({ prefs: p, keys })
         await reload()
       }),
     [run, reload]
@@ -598,10 +350,16 @@ function Workspace({
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
-        document.querySelector('.ant-modal-mask') ||
+        document.querySelector(
+          '[data-slot="dialog-content"][data-state="open"], [data-slot="popover-content"], [data-slot="select-content"]'
+        ) ||
         active
       )
         return
+      if (e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault()
+        travel(e.key === 'ArrowLeft')
+      }
       if (e.ctrlKey && e.key === ',') {
         e.preventDefault()
         go('settings')
@@ -613,8 +371,10 @@ function Workspace({
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [go, active])
+  }, [go, active, travel])
   const ctx: Desk = {
+    memory: trail.current.memory,
+    viewAccount: (id) => navigate('twitter', 'read', '', id),
     data,
     now,
     prefs,
@@ -655,27 +415,27 @@ function Workspace({
     )
   return (
     <Ctx.Provider value={ctx}>
-      <div
-        inert={!!selected}
-        className={cx('workspace', compact && 'compact', prefs.font === 'large' && 'large-font')}
-      >
-        <Sidebar compact={compact} />
-        <Bar
-          dark={dark}
+      <div inert={!!selected} className={cx('workspace', compact && 'compact')}>
+        <Sidebar
           compact={compact}
-          query={query}
           collapse={() => {
             localStorage.setItem('compact', compact ? '0' : '1')
             setCompact(!compact)
           }}
         />
+        <Bar
+          dark={dark}
+          query={query}
+          back={trail.past.length ? () => travel(true) : undefined}
+          forward={trail.future.length ? () => travel(false) : undefined}
+        />
         <main ref={scroller} id="news-body">
           <motion.section
             className={cx('frame', 'view-' + page)}
             key={page + query}
-            initial={{ opacity: 0.35, y: 6 }}
+            initial={prefs.motion && !reduce ? { opacity: 0.48, y: 4 } : false}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: prefs.motion ? 0.22 : 0, ease }}
+            transition={{ duration: prefs.motion && !reduce ? 0.16 : 0, ease }}
           >
             {view}
           </motion.section>
@@ -712,59 +472,37 @@ function Root() {
     query.addEventListener('change', listener)
     return () => query.removeEventListener('change', listener)
   }, [reload])
+  const reduce = useReducedMotion()
   const p = data.prefs,
     dark = p.theme === 'dark' || (p.theme === 'system' && night)
-  useEffect(() => {
+  useTypography(p)
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    document.documentElement.dataset.motion = p.motion ? 'yes' : 'no'
-  }, [dark, p.motion])
-  const theme = useMemo(
-    () => ({
-      algorithm: dark ? themeKit.darkAlgorithm : themeKit.defaultAlgorithm,
-      token: {
-        colorPrimary: dark ? '#ff7848' : '#f15625',
-        colorInfo: '#f15625',
-        colorLink: '#e55225',
-        colorBgContainer: dark ? '#202126' : '#ffffff',
-        colorBgElevated: dark ? '#22252b' : '#fff',
-        colorText: dark ? '#eeeef1' : '#202330',
-        colorBorder: dark ? '#3d4149' : '#e1e4e8',
-        fontSize: 13,
-        fontFamily: '"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
-        borderRadius: 9,
-        controlHeight: 34,
-        boxShadowSecondary: '0 10px 34px rgba(26,31,45,.12)',
-        motion: p.motion
-      },
-      components: {
-        Button: { primaryShadow: 'none', defaultShadow: 'none', fontWeight: 500 },
-        Message: { zIndexPopup: 1500 }
-      }
-    }),
-    [dark, p.motion]
-  )
+    document.documentElement.dataset.motion = p.motion && !reduce ? 'yes' : 'no'
+  }, [dark, p.motion, reduce])
   return (
-    <ConfigProvider locale={zhCN} theme={theme} wave={{ disabled: true }} button={{ autoInsertSpace: false }}>
-      <MotionConfig reducedMotion={p.motion ? 'user' : 'always'}>
-        <AntApp>
-          {error ? (
-            <div className="boot">
-              <CircleAlert />
-              <p>{error}</p>
-              <Button onClick={() => location.reload()}>重新读取</Button>
-              <Button onClick={() => window.close()}>退出</Button>
-            </div>
-          ) : !data.version ? (
-            <div className="boot">
-              <img width="52" src="mark.svg" alt="知潮 AI" />
-              <LoaderCircle className="spin" size={18} />
-            </div>
-          ) : (
-            <Workspace data={data} setData={set} dark={dark} reload={reload} />
-          )}
-        </AntApp>
-      </MotionConfig>
-    </ConfigProvider>
+    <MotionConfig
+      transition={p.motion && !reduce ? undefined : { duration: 0 }}
+      reducedMotion={p.motion ? 'user' : 'always'}
+    >
+      <Controls dark={dark}>
+        {error ? (
+          <div className="boot">
+            <CircleAlert />
+            <p>{error}</p>
+            <Button onClick={() => location.reload()}>重新读取</Button>
+            <Button onClick={() => window.close()}>退出</Button>
+          </div>
+        ) : !data.version ? (
+          <div className="boot">
+            <img width="52" src="logo.png" alt="巡星 Starwatch" />
+            <LoaderCircle className="spin" size={18} />
+          </div>
+        ) : (
+          <Workspace data={data} setData={set} dark={dark} reload={reload} />
+        )}
+      </Controls>
+    </MotionConfig>
   )
 }
 class Guard extends React.Component<{ children: React.ReactNode }, { error: boolean }> {

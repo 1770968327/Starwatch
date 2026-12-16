@@ -53,7 +53,7 @@ export class LocalProcess {
   }
   private spawn() {
     const child = utilityProcess.fork(path.join(__dirname, 'local-worker.cjs'), [], {
-      serviceName: '知潮本地翻译',
+      serviceName: '巡星本地翻译',
       stdio: 'ignore'
     })
     this.worker = child

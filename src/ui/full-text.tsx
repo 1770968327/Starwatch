@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Languages, LoaderCircle, Pause, Play } from 'lucide-react'
-import { Tooltip } from 'antd'
+import { Tooltip } from './controls'
 import type { Article, FullTranslation, SummaryProvider } from '../shared/model'
 import { cx, errText, useDesk } from './common'
 

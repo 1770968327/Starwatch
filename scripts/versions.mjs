@@ -6,8 +6,10 @@ import { execFileSync } from 'node:child_process'
 import { root, file, ensureRegular, versionPattern, read } from './git-local.mjs'
 
 const privateFolder = '本地版本'
-const appName = '知潮AI.exe'
-const checksum = '知潮AI.sha256'
+function portable(v) {
+  const base = /^v[01]\./.test(v) ? '知潮AI' : '巡星Starwatch'
+  return { appName: base + '.exe', checksum: base + '.sha256' }
+}
 export const version = () => 'v' + JSON.parse(read('package.json')).version
 
 export function localFolder(...parts) {
@@ -26,14 +28,18 @@ const stored = (v) => file(privateFolder, '程序', v)
 const legacy = (v) => file('.cache', 'prior-' + v.slice(1))
 function source(v) {
   if (!versionPattern.test(v)) throw Error('请使用 v1.6.0 这样的版本号。')
+  const { appName } = portable(v)
   if (fs.existsSync(path.join(stored(v), appName))) return stored(v)
   return v === version() ? root : legacy(v)
 }
-function manifest(dir) {
+function manifest(dir, v) {
+  const { appName, checksum } = portable(v)
   const name = path.join(dir, checksum)
   ensureRegular(root, name)
-  const match = /^([a-f0-9]{64})[ \t]+\*?知潮AI\.exe$/i.exec(fs.readFileSync(name, 'utf8').trim())
-  if (!match) throw Error('EXE 校验文件内容无效。')
+  const match = /^([a-f0-9]{64})[ \t]+\*?((?:知潮AI|巡星Starwatch)\.exe)$/i.exec(
+    fs.readFileSync(name, 'utf8').trim()
+  )
+  if (!match || match[2] !== appName) throw Error('EXE 校验文件内容无效。')
   return match[1].toLowerCase()
 }
 function appVersion(location) {
@@ -56,14 +62,15 @@ export async function hashFile(full) {
 }
 export async function verifyApp(v, dir = source(v)) {
   if (!versionPattern.test(v)) throw Error('版本号格式有误。')
-  const exe = path.join(dir, appName)
+  const exe = path.join(dir, portable(v).appName)
   if (!fs.existsSync(exe)) throw Error(v + ' 尚无本机归档。请通过「查看版本」确认已有版本。')
-  const expected = manifest(dir)
+  const expected = manifest(dir, v)
   if ((await hashFile(exe)) !== expected) throw Error(v + ' 可执行文件校验值不一致，已停止。')
   if (appVersion(exe) !== v) throw Error('EXE 内部版本与目标不符，未归档。请先完成打包和交付。')
   return { v, dir, exe, hash: expected }
 }
 export async function archiveApp(v = version()) {
+  const { appName, checksum } = portable(v)
   const isCurrent = v === version()
   const info = await verifyApp(v, isCurrent && fs.existsSync(file(appName)) ? root : source(v))
   const dest = localFolder('程序', v)
@@ -90,6 +97,7 @@ function candidates(base, prefix) {
     .filter((v) => versionPattern.test(v))
 }
 export async function listApps(verify = false) {
+  const { appName } = portable(version())
   const names = new Set([
     ...candidates(path.join(privateFolder, '程序'), ''),
     ...candidates('.cache', 'prior-')
@@ -105,8 +113,8 @@ export async function listApps(verify = false) {
     const dir = source(v)
     const label = dir === root ? '根目录' : dir === stored(v) ? '本地版本' : '旧版备份'
     try {
-      ensureRegular(root, path.join(dir, appName))
-      const hash = verify ? (await verifyApp(v, dir)).hash : manifest(dir)
+      ensureRegular(root, path.join(dir, portable(v).appName))
+      const hash = verify ? (await verifyApp(v, dir)).hash : manifest(dir, v)
       console.log('  ' + v.padEnd(11) + label + '   ' + hash.slice(0, 12) + '…  ' + (verify ? '已核验' : ''))
     } catch {
       broken = true
@@ -115,7 +123,7 @@ export async function listApps(verify = false) {
   }
   if (verify && fs.existsSync(file(appName)) && fs.existsSync(path.join(stored(version()), appName))) {
     const current = await verifyApp(version(), root)
-    if (current.hash !== manifest(stored(version())))
+    if (current.hash !== manifest(stored(version()), version()))
       throw Error('根目录与已归档的同版本程序校验值不同，请分别核实文件来源。')
     console.log('  根目录程序与 ' + version() + ' 的归档副本一致。')
   }

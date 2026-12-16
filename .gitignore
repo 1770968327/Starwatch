@@ -1,4 +1,4 @@
-# 知潮 AI 仅跟踪项目文件。新增根目录文件时同时更新 scripts/privacy.mjs 的清单。
+# 巡星 Starwatch 仅跟踪项目文件。新增根目录文件时同时更新 scripts/privacy.mjs 的清单。
 /*
 !/.gitignore
 !/.gitattributes
@@ -23,6 +23,8 @@
 /assets/*
 !/assets/legal/
 !/assets/mark.svg
+!/assets/starwatch.png
+!/assets/orbit.png
 !/assets/blue.png
 !/assets/gold.png
 !/assets/wave.png
@@ -39,6 +41,7 @@
 !/docs/images/projects.png
 !/docs/images/reading.png
 !/docs/images/usage.png
+!/docs/images/typography.png
 /预览/
 /验收记录.md
 /本地版本/
