@@ -1,6 +1,6 @@
 # 隐私保护与数据去向
 
-[项目首页](README.md) · [版本管理教程](版本管理教程.md) · [开发指南](docs/开发指南.md)
+[项目首页](../README.md) · [版本管理教程](版本管理教程.md) · [开发指南](开发指南.md)
 
 **日常只分享经过检查的源码 ZIP。** 保留历史的 `.bundle`、个人数据目录、原始截图、日志和完整工程目录应按私密资料保管。ZIP 和 bundle 都没有加密，拿到文件的人可以读取其中的内容。
 
@@ -33,7 +33,7 @@
 
 应用自带的六个公开 X 账号、内置新闻源以及默认规则也在源码内。分享前请确认愿意让对方看到这份默认列表。应用内后续新增的关注、屏蔽和阅读记录保存在个人数据库中。
 
-`.gitignore` 排除数据库、登录态、环境文件、密钥材料、日志、CSV、原始预览与附件、验收记录、`.cache`、`本地版本`、模型权重、依赖及发布目录。新建的根目录文件默认不会自动纳入。已跟踪的文件不能仅靠新增忽略规则移除，详见 [Git 忽略规则](https://git-scm.com/docs/gitignore)。
+`.gitignore` 排除数据库、登录态、环境文件、密钥材料、日志、CSV、原始预览与附件、验收记录、`.cache`、`本地版本`、`本地资料`、离线教程 HTML、模型权重、依赖及发布目录。新建的根目录文件默认不会自动纳入。已跟踪的文件不能仅靠新增忽略规则移除，详见 [Git 忽略规则](https://git-scm.com/docs/gitignore)。
 
 ## 提交和推送前的检查
 
@@ -67,6 +67,6 @@ git config --local user.email "tide-news@users.invalid"
 npm.cmd run privacy
 ```
 
-## 以后上传 GitHub 前
+## 上传 GitHub 前
 
-先确认仓库所有者、名称、可见性和协作者。建议首发使用私有仓库，在审核后只推送指定分支和版本标签。`package.json` 的 `private` 选项不控制 GitHub 仓库的可见性。EXE、个人目录和历史备份不随源码上传。若另行分发 Windows 程序，请单独核对文件、版本、校验值、许可和目标可见性。参见 [GitHub 大文件说明](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github)。
+先确认仓库所有者、名称、可见性和协作者。建议首发使用私有仓库，在审核后只推送指定分支和版本标签。`package.json` 的 `private` 选项不控制 GitHub 仓库的可见性。EXE、个人目录和历史备份不随源码上传。若另行分发 Windows 程序，请单独核对文件、版本、校验值、许可和目标可见性。操作步骤见[发布到 GitHub](发布到GitHub.md)。参见 [GitHub 大文件说明](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github)。

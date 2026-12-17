@@ -1,83 +1,63 @@
 # 巡星 Starwatch
 
-一款面向个人的 Windows AI 行业阅读器。早上看一份简报，白天接收关注账号的更新，遇到英文长文可以在应用内逐段读中文。开发时还能按用途查找 GitHub 项目。
+**Windows 上的个人 AI 行业阅读器** · v3.0.1 · Windows 10 / 11 x64 · Tauri 2 + Rust
 
-**v3.0.1** · Tauri 2 + Rust · Windows 10 / 11 x64 · 中文界面 · 便携版 · 支持离线英译中
+早上用一份简报了解 AI 行业，白天追踪官方发布和关注的 X 账号。遇到英文长文，可以在同一个窗口离线翻译全文，按段落对照阅读。
 
-[使用说明](使用说明.txt) · [版本管理教程](版本管理教程.md) · [更新记录](CHANGELOG.md) · [隐私保护](PRIVACY.md) · [开发与测试](docs/开发指南.md)
+[使用说明](docs/使用说明.txt) · [更新记录](CHANGELOG.md) · [隐私与数据](docs/PRIVACY.md) · [开发指南](docs/开发指南.md) · [版本管理](docs/版本管理教程.md) · [发布到 GitHub](docs/发布到GitHub.md)
 
-![巡星 Starwatch 今日速览，含焦点报道、热门话题和实时快讯](docs/images/overview.png)
+![巡星今日速览，汇集焦点报道、热门话题和实时快讯](docs/images/overview.png)
 
-## 第一次打开
+## 下载与运行
 
-**从 1.x 或 2.x 升级**　先按 Ctrl + Q 退出原程序。首次运行 3.0 会用 SQLite 备份接口复制旧库，校验通过后再启用。此后新旧版使用各自的数据目录，避免同时开启两套推送。换电脑或缺少旧版密钥迁移文件时，请在设置中重新填写显示为失效的凭据。
+1. 在仓库首页打开 **Releases**，选择需要的版本，展开 **Assets**，下载 `巡星Starwatch.exe`。同名 `.sha256` 用于核对文件。GitHub 自动生成的 `Source code (zip)` 只包含源码。
+2. 把 EXE 放在固定文件夹，双击启动。**便携版免安装**，阅读和离线翻译无需 Node.js、Rust、模型密钥或单独下载模型。如果电脑缺少 WebView2，请安装 [Microsoft WebView2 运行时](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)。
+3. 打开「X 关注」管理账号，在「我的关注」添加关键词。需要手机提醒时，到「推送设置」配置企业微信群机器人或 Server 酱，先发送测试消息。
 
-1. **已有便携版**　双击 `巡星Starwatch.exe`。使用 Windows 的 WebView2 运行时，无需安装 Node.js、Git 或配置模型密钥。只有源码时，请先按下方步骤构建。
-2. **调整内容**　进入「X 关注」管理账号，或到「我的关注」添加关键词。按 `Ctrl + K` 搜索，点开新闻后按 `Esc` 返回。
-3. **阅读中文**　打开英文报道，点「离线全文」或选用已配置的在线模型翻译。可切换中文、原文和双语对照，保留目录、表格与代码。
-4. **开启提醒**　在「推送设置」选择桌面、企业微信群机器人或 Server酱。手机通道默认关闭，建议先发测试。双下箭头可收起至托盘，`Ctrl + Q` 完全退出。
+> v3.0.1 的 Windows 程序尚未进行代码签名。若出现[系统提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，请先确认仓库和发布者可信，再按[校验步骤](docs/发布到GitHub.md)核对 SHA-256。
 
-默认每 15 分钟同步，早报为 08:30，周报为周日 20:00。提醒需要应用正在运行和网络可用。设备休眠或消息源限流时可能延迟。
+**换电脑**　程序与个人数据分开保存。只下载 EXE 时，收藏、订阅和设置不会从另一台电脑自动同步。需要在线摘要、手机推送或 Codex CLI 时，在新电脑上重新配置相应服务。详见[备份与隐私说明](docs/PRIVACY.md)。
 
-## 调整阅读体验
+**同机更新**　按 `Ctrl + Q` 完全退出，备份数据后用新版 EXE 替换原文件。首次从 1.x 或 2.x 升级到 3.x 会复制并校验旧数据库，旧库继续保留。避免同时运行两个版本，以免重复推送。
 
-按 Ctrl + 逗号打开「设置 → 阅读与同步」。第一屏可单独更换中文和英文字体，旁边显示即时预览。默认的[霞鹜 975 圆体](https://github.com/lxgw/975Yuan)与 [Nunito](https://fontsource.org/fonts/nunito) 随软件提供。点击「加载更多本机字体」后，可以在下拉框搜索 Windows 里安装的其他字体。
+## 日常使用
 
-| 字号 | 默认 | 范围 | 影响位置 |
-| --- | --- | --- | --- |
-| 界面字号 | 14 px | 12–17 px | 导航、菜单和设置等 |
-| 新闻标题 | 16 px | 14–22 px | 列表标题，摘要跟随缩放 |
-| 文章正文 | 17 px | 14–28 px | 文章、译文、双语对照，也可在阅读页点 T 调整 |
-
-设置自动保存在本机。用「恢复默认字体与字号」可同时重置这五项。更新前使用「较大」字号的用户会保留较大的新闻标题与正文。列表工具栏可切换紧凑视图，今日速览可独立隐藏焦点和右栏。按 Alt + 左右方向键在最近查看的页面间切换。
-
-<details>
-<summary>查看中英文字体和字号预览</summary>
-
-![字体与字号，左右对照显示字体选择、三个滑块和实时样张](docs/images/typography.png)
-
-</details>
-
-## 日常功能
-
-| 入口 | 能做什么 |
+| 入口 | 用法 |
 | --- | --- |
-| 今日速览 | 优先查看关注的 X 原帖和 Codex、Gemini、DeepSeek、Claude 官方动态。合并相似事件，查看多个来源。 |
-| X 关注 | 内置四个官方账号及 Tibo、Anatoli Kopadze。官方新帖提醒优先，遵守免打扰和去重设置。首次同步不补发。 |
-| 阅读页 | 在当前应用窗口内读正文、看图、调字号、继续未完成的翻译。摘要与全文译文分开保存。 |
-| 订阅与筛选 | 管理 33 个内置来源或添加公开 RSS / Atom，选择筛选强度，屏蔽不想看的发布方。 |
-| GitHub 项目 | 内置 633 个项目，支持发现、潜力、近 14 天净增至少 2,000 星的飙升项目和经典工具。按 UI、功能、SEO、GEO 等用途筛选。 |
-| AI 翻译与摘要 | 选择离线 CPU 翻译、Codex CLI 或兼容 API。支持模型切换、延迟测试、Codex 用量明细和每日上限。 |
+| 今日速览 | 优先看关注的 X 原帖和 Codex、Gemini、DeepSeek、Claude 官方动态。相似事件合并展示，可展开查看不同报道。 |
+| X 关注 | 默认关注四个官方账号、Tibo 和 Anatoli Kopadze。官方新帖优先提醒，遵守免打扰设置，首次同步不补发。 |
+| 订阅源 | 管理内置来源，添加公开 RSS 或 Atom 订阅，调整相关度和推广过滤，屏蔽特定发布方。 |
+| 阅读页 | 在应用窗口内查看正文和目录。用「离线全文」翻译英文文章，切换中文、原文或双语对照，保留表格和代码。 |
+| GitHub 项目 | 按 UI、功能、SEO、GEO 等用途筛选项目，查看近 14 天净增至少 2,000 星的飙升项目和经典工具。 |
+| 设置 | 分别调整中英文字体、界面字号、标题和正文大小。可选 Codex CLI 或兼容 API，切换模型、测试延迟、查看用量。 |
+
+按 `Ctrl + K` 搜索，`Esc` 返回列表，`Ctrl + ,` 打开设置。点击右上角双下箭头可收起到托盘。自动同步和提醒需要程序保持运行，休眠、断网或来源限流会影响时效。
+
+公开 X 主页可能缺帖，受登录或付费限制的文章可能只有节选。相关度、去重和推广识别可能误判。GitHub 星数按页面显示的统计日期计算，遇到「今天的星数快照尚未发布」时可先看上一期数据。
 
 <details>
-<summary>查看应用内中英对照</summary>
+<summary>查看文章双语对照和字体设置</summary>
 
-![同一窗口内的目录、英文原文和中文译文](docs/images/reading.png)
+![同一窗口内的文章目录、英文原文和中文译文](docs/images/reading.png)
+
+![中英文字体和三个字号的实时预览](docs/images/typography.png)
 
 </details>
 
 <details>
-<summary>查看 GitHub 项目库</summary>
+<summary>查看 GitHub 项目筛选和 Codex 用量</summary>
 
-![本机项目发现、搜索与组合筛选](docs/images/projects.png)
+![GitHub 项目发现、搜索与组合筛选](docs/images/projects.png)
 
-</details>
-
-<details>
-<summary>查看 Codex 用量概览（隔离测试数据）</summary>
-
-![按时间和模型查看 Codex 用量](docs/images/usage.png)
+![按时间和模型查看 Codex 用量，使用隔离测试数据](docs/images/usage.png)
 
 </details>
 
-公开 X 主页可能缺帖。登录、付费或动态网页可能只返回节选。重要度、去重与推广识别基于规则，可能误判。星数和时间以页面标明的统计日期为准。项目库独立于新闻推送。
+## 从源码构建
 
-## 从源码构建 Windows 便携版
-
-在 Windows x64 上准备 **Node.js 24、npm、Git for Windows、Rust stable MSVC、Visual Studio C++ 桌面生成工具、Windows SDK 和 WebView2**。在已克隆的仓库根目录打开 PowerShell，先检查仓库内的脚本和钩子，再依次运行。首次安装依赖、下载模型和字体和打包工具需要联网。
+在 Windows x64 上准备 Node.js 24、npm、Git for Windows、Rust stable MSVC、Visual Studio C++ 桌面生成工具、Windows SDK 和 WebView2。首次构建需要联网。检查脚本后，在仓库根目录的 PowerShell 中依次运行。
 
 ```powershell
-npm.cmd run repo:setup
 npm.cmd ci
 npm.cmd run model:prepare
 npm.cmd run fonts:prepare
@@ -87,22 +67,23 @@ npm.cmd run pack
 npm.cmd run test:ui
 ```
 
-构建结果在 `release\巡星Starwatch.exe`。`pack` 包含类型检查和构建，并关闭自动发布。只想开发调试时，在模型和字体就绪后运行 `npm.cmd start`。
+生成的便携版和 SHA-256 校验文件位于 `release/`。构建只写入本机。开发、专项测试和本地交付见[开发指南](docs/开发指南.md)。
 
-- Git 中保存模型和字体的版本与 SHA-256 校验值。构建脚本从 `.cache/sw-fonts` 读取中文字体，英文字体由 npm 依赖提供。若已有模型文件，可用 `npm.cmd run model:prepare -- --from "D:\备份\translation-model"` 从本地导入，替换为实际目录。
-- 单独解压源码 ZIP 时没有 Git 历史，可跳过 `repo:setup`。需要找回历史时，按[教程](版本管理教程.md)从 `.bundle` 恢复。
-- 打包后核对发布文件、交付便携版、更新快捷方式和专项测试见[开发指南](docs/开发指南.md)。
+| 目录 | 内容 |
+| --- | --- |
+| `src/` | React 界面、共享类型、内容筛选与排序规则 |
+| `engine/` | Rust 核心引擎，负责 SQLite、同步、调度、翻译与凭据管理 |
+| `src-tauri/` | Tauri 2 桌面窗口、托盘、通知和系统集成 |
+| `assets/` | 界面素材、公开样例、许可文本和模型校验清单 |
+| `scripts/`、`.githooks/` | 构建、测试、版本管理与提交前检查 |
+| `docs/` | 使用、开发、隐私和发布文档，以及经过审核的截图 |
 
-## 版本和隐私
+**维护仓库**　在可信的 Git 克隆中运行 `npm.cmd run repo:setup` 启用本地检查，再双击根目录的 `版本管理.cmd`。菜单可保存进度、检查隐私、备份历史和导出源码。发布 Windows 程序时请按[发布指南](docs/发布到GitHub.md)单独添加 Release 附件。
 
-双击 `版本管理.cmd` 可查看改动、保存本地进度、检查隐私、备份 Git 历史或单独取出旧版。菜单不上传代码。版本管理工具需要 Git 和 Node.js，日常看新闻无需安装它们。
+## 数据与许可
 
-程序在 `%APPDATA%\Starwatch` 保存个人数据。源码仓库排除个人数据库、凭据、使用明细、原始截图、打包产物及模型权重。Codex CLI 调用在线模型，在线翻译和推送会向相应服务发送必要内容。详见[隐私保护与数据去向](PRIVACY.md)。
+个人数据保存在 `%APPDATA%\Starwatch`，部分界面偏好由 WebView2 在本机保存。离线翻译在本机运行。启用在线翻译、Codex CLI 或第三方推送后，相关内容会发送给所选服务，可能产生费用。请先了解[数据去向](docs/PRIVACY.md)。
 
-## 技术与许可
+界面使用 [React](https://github.com/facebook/react)、[shadcn/ui](https://github.com/shadcn-ui/ui)、[Tailwind CSS 4](https://github.com/tailwindlabs/tailwindcss)、[Motion](https://github.com/motiondivision/motion) 和 [Lucide](https://github.com/lucide-icons/lucide)。内置[霞鹜 975 圆体](https://github.com/lxgw/975Yuan)、[Nunito](https://fontsource.org/fonts/nunito) 与 [OPUS-MT 英译中模型](https://huggingface.co/Xenova/opus-mt-en-zh)。另见[封面生成记录](assets/生成记录.md)。
 
-桌面端使用 [Tauri 2](https://tauri.app/)、Rust、WebView2、[React](https://github.com/facebook/react)、[shadcn/ui](https://github.com/shadcn-ui/ui)、[Tailwind CSS 4](https://github.com/tailwindlabs/tailwindcss)、[Motion](https://github.com/motiondivision/motion) 和 [Lucide](https://github.com/lucide-icons/lucide)。离线翻译使用 [OPUS-MT 英译中模型](https://huggingface.co/Xenova/opus-mt-en-zh)。另见[封面生成记录](assets/生成记录.md)。
-
-Rust 引擎在 engine 目录独立编译，通过命令接口连接桌面端。SQLite、网络、调度、系统密钥、Codex 进程和离线翻译由 Rust 负责。原有的排行、过滤、正文提取和推送规则保留为 TypeScript，在引擎私有的 QuickJS 环境里运行。React 界面继续使用原有组件、字体和动效。正式程序无 Node.js 后台进程。
-
-项目当前为 `UNLICENSED`，尚未授予公开开源许可。第三方软件、模型和媒体内容按各自条款使用。软件内「设置 → 关于」可查看随包提供的第三方许可。
+项目当前为 `UNLICENSED`，尚未授予公开开源许可。第三方软件、字体、模型和媒体内容遵循各自条款。随包许可可在「设置 → 关于」中查看。

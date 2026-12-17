@@ -7,12 +7,13 @@ import { styles } from './guide-style.mjs'
 import { startReader } from './guide-view.mjs'
 
 const documents = [
-  ['guide', '版本管理', '版本管理教程.md'],
-  ['privacy', '隐私保护', 'PRIVACY.md'],
+  ['guide', '版本管理', 'docs/版本管理教程.md'],
+  ['privacy', '隐私保护', 'docs/PRIVACY.md'],
   ['changes', '更新记录', 'CHANGELOG.md'],
   ['home', '项目介绍', 'README.md'],
-  ['usage', '使用说明', '使用说明.txt'],
+  ['usage', '使用说明', 'docs/使用说明.txt'],
   ['dev', '开发指南', 'docs/开发指南.md'],
+  ['github', '发布到 GitHub', 'docs/发布到GitHub.md'],
   ['art', '封面素材', 'assets/生成记录.md']
 ]
 const localDocs = new Map(documents.map(([name, , src]) => [src, name]))
@@ -158,7 +159,7 @@ function render([id, title, src]) {
 
 const code = '(' + startReader.toString() + ')()'
 const navigation = documents
-  .slice(0, 6)
+  .filter(([id]) => id !== 'art')
   .map(([id, name]) => '<a href="#' + id + '">' + name + '</a>')
   .join('')
 const layout = [
@@ -183,7 +184,7 @@ const layout = [
   '<dialog aria-label="搜索手册"><form method="dialog"><input id="query" type="search" placeholder="查找章节、操作或命令" aria-label="查找章节、操作或命令"><button value="close" type="button" id="close">关闭</button></form><div id="results"></div></dialog>',
   '<div id="note" role="status"></div><script>' + code + '</script></body></html>'
 ].join('\n')
-const dest = file('版本管理教程.html')
+const dest = file('docs', '版本管理教程.html')
 if (fs.existsSync(dest)) {
   ensureRegular(root, dest)
   if (
@@ -194,4 +195,4 @@ if (fs.existsSync(dest)) {
     throw Error('同名文件不属于本工具，停止写入。')
 }
 fs.writeFileSync(dest, layout)
-console.log('已生成 版本管理教程.html · 支持离线查看、搜索和打印')
+console.log('已生成 docs/版本管理教程.html · 支持离线查看、搜索和打印')

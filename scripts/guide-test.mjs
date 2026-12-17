@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import { file } from './git-local.mjs'
 import fs from 'node:fs'
-const target = pathToFileURL(file('版本管理教程.html')).href
+const target = pathToFileURL(file('docs', '版本管理教程.html')).href
 const browser = await chromium
   .launch({ channel: 'msedge', headless: true })
   .catch(() => chromium.launch({ channel: 'chrome', headless: true }))
@@ -58,7 +58,7 @@ try {
     assert.ok(rect.y > 60 && rect.y < 230, 'anchor at ' + rect.y + ' for ' + width)
     await page.locator('.brand').click()
     await page.waitForFunction(() => location.hash === '#guide')
-    for (const id of ['privacy', 'changes', 'home', 'usage', 'dev', 'guide']) {
+    for (const id of ['privacy', 'changes', 'home', 'usage', 'dev', 'github', 'guide']) {
       await page.locator('#tabs a[href="#' + id + '"]').click()
       await page.waitForFunction((s) => !document.getElementById(s).hidden, id)
       const clipped = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)

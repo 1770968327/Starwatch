@@ -137,7 +137,7 @@ fn control(win: &WebviewWindow, state: &Desktop, op: &str) -> Result<Value> {
         "data" => open::that(&state.dir)?,
         "licenses" | "help" => {
             let (name, text) = if op == "help" {
-                ("使用说明.txt", include_str!("../../使用说明.txt"))
+                ("使用说明.txt", include_str!("../../docs/使用说明.txt"))
             } else {
                 (
                     "LICENSES.txt",

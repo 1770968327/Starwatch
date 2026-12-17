@@ -15,7 +15,7 @@ import {
   ensureRegular,
   versionPattern
 } from './git-local.mjs'
-import { version, archiveApp, listApps, localFolder, hashFile } from './versions.mjs'
+import { version, currentDir, archiveApp, listApps, localFolder, hashFile } from './versions.mjs'
 
 const config = (key, local = false) =>
   git(['config', ...(local ? ['--local'] : []), '--get', key], undefined, [0, 1])
@@ -241,7 +241,7 @@ function exportZip(v = 'HEAD') {
   if (!sha) throw Error('找不到对应源码提交。请用选项 1 区分源码标签和便携程序。')
   audit()
   const name = '巡星Starwatch-' + v + '-' + sha.slice(0, 10)
-  const target = filename('源码', name + '-' + stamp() + '.zip')
+  const target = filename('导出', name + '-' + stamp() + '.zip')
   git(['archive', '--format=zip', '--prefix=' + name + '/', '--output', target, sha])
   console.log('已导出 ' + v + ' 的已提交源码。文件位于 ' + path.relative(root, target))
 }
@@ -262,7 +262,8 @@ async function tag() {
       .some((s) => s === '## ' + v || s.startsWith('## ' + v + ' '))
   )
     throw Error('请先更新 CHANGELOG.md 对应的二级版本标题。')
-  if (!fs.existsSync(file('巡星Starwatch.exe'))) throw Error('请先运行 npm run pack 和 npm run deliver。')
+  if (!fs.existsSync(path.join(currentDir, '巡星Starwatch.exe')))
+    throw Error('请先运行 npm run pack 和 npm run deliver。')
   const commit = head()
   const info = await archiveApp(v)
   requireClean()
@@ -273,12 +274,12 @@ async function tag() {
 function guide() {
   tool('guide.mjs', [])
   if (process.platform === 'win32') {
-    const res = spawnSync('explorer.exe', [file('版本管理教程.html')], {
+    const res = spawnSync('explorer.exe', [file('docs', '版本管理教程.html')], {
       cwd: root,
       windowsHide: true,
       shell: false
     })
-    if (res.error) console.log('请直接双击根目录下的版本管理教程.html。')
+    if (res.error) console.log('请直接双击 docs/版本管理教程.html。')
   }
 }
 

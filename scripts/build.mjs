@@ -77,7 +77,7 @@ const icons = await Promise.all(
 fs.writeFileSync(base + 'app.ico', await pngToIco(icons))
 
 fs.copyFileSync('src/ui/index.html', base + 'index.html')
-fs.copyFileSync('使用说明.txt', base + '使用说明.txt')
+fs.copyFileSync('docs/使用说明.txt', base + '使用说明.txt')
 const seen = new Set([
   'node_modules/@fontsource-variable/nunito',
   'node_modules/tailwindcss',

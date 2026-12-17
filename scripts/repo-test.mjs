@@ -100,8 +100,9 @@ test('Windows 版本管理菜单与备份恢复', async (t) => {
   await t.test('导出历史 ZIP 包含源码，不含用户数据，不能穿越目录或移动旧标签', () => {
     const old = git('rev-parse', sample)
     assert.match(repo(['export', sample]), /已导出/)
-    const zip = fs.readdirSync(output).find((f) => f.endsWith('.zip'))
-    const data = fs.readFileSync(path.join(output, zip))
+    const exportsDir = path.join(src, '本地版本', '导出')
+    const zip = fs.readdirSync(exportsDir).find((f) => f.endsWith('.zip'))
+    const data = fs.readFileSync(path.join(exportsDir, zip))
     assert.ok(data.includes(Buffer.from('/README.md')))
     assert.ok(!data.includes(Buffer.from('/.env')))
     assert.match(repo(['export', '../v2.0.0'], { reject: true }), /请指定/)
@@ -113,6 +114,7 @@ test('Windows 版本管理菜单与备份恢复', async (t) => {
   await t.test('完整备份可克隆到新目录并恢复本地保护、所有分支、标签和提交', () => {
     git('branch', 'feature/example', sample)
     assert.match(menu('4'), /已备份并校验/)
+    assert.ok(!fs.readdirSync(output).some((name) => name.endsWith('.zip')))
     const bundle = path.join(
       output,
       fs.readdirSync(output).find((f) => f.endsWith('.bundle'))

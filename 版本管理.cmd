@@ -10,7 +10,7 @@ popd
 endlocal
 exit /b
 :missing
-echo 版本管理需要 Node.js 24 和 Git for Windows。可直接打开版本管理教程.html 查看说明。
+echo 版本管理需要 Node.js 24 和 Git for Windows。可直接打开 docs\版本管理教程.html 查看说明。
 pause
 popd
 endlocal

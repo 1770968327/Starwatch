@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { file } from './git-local.mjs'
-import { verifyApp, version } from './versions.mjs'
-await verifyApp(version(), file('.'))
+import { verifyApp, version, currentDir } from './versions.mjs'
+const { exe } = await verifyApp(version(), currentDir)
 const script = String.raw`
 $ErrorActionPreference='Stop'
 $exe=$env:STARWATCH_TARGET
@@ -19,7 +18,7 @@ if (Test-Path -LiteralPath $link) {
 }
 `
 execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-  env: { ...process.env, STARWATCH_TARGET: file('巡星Starwatch.exe') },
+  env: { ...process.env, STARWATCH_TARGET: exe },
   windowsHide: true
 })
 console.log('巡星 Starwatch · 桌面入口检查通过')

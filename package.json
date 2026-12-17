@@ -20,6 +20,7 @@
     "test:discovery": "node scripts/discovery-test.mjs && node scripts/project-filters-test.mjs",
     "test:exe": "node scripts/exe-test.mjs",
     "format": "prettier --write src scripts",
+    "release:check": "npm run privacy && node scripts/release-check.mjs",
     "deliver": "node scripts/deliver.mjs",
     "shortcut": "node scripts/shortcut.mjs",
     "snapshot": "node scripts/seed.mjs --live",

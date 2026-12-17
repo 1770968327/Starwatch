@@ -15,10 +15,7 @@
 **/target/
 !/README.md
 !/CHANGELOG.md
-!/PRIVACY.md
-!/版本管理教程.md
 !/版本管理.cmd
-!/使用说明.txt
 !/src/
 !/scripts/
 !/docs/
@@ -41,6 +38,7 @@
 !/assets/translation-model/hashes.json
 
 # 只允许人工检查过的文档截图。原始预览、附件和验收日志仅留本机。
+/docs/版本管理教程.html
 /docs/images/*
 !/docs/images/overview.png
 !/docs/images/projects.png
@@ -50,6 +48,7 @@
 /预览/
 /验收记录.md
 /本地版本/
+/本地资料/
 *.bundle
 *.zip
 *.7z

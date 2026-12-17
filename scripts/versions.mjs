@@ -6,6 +6,9 @@ import { execFileSync } from 'node:child_process'
 import { root, file, ensureRegular, versionPattern, read } from './git-local.mjs'
 
 const privateFolder = '本地版本'
+const currentFolder = '当前'
+export const currentDir = file(privateFolder, currentFolder)
+export const ensureCurrentDir = () => localFolder(currentFolder)
 function portable(v) {
   const base = /^v[01]\./.test(v) ? '知潮AI' : '巡星Starwatch'
   return { appName: base + '.exe', checksum: base + '.sha256' }
@@ -30,7 +33,7 @@ function source(v) {
   if (!versionPattern.test(v)) throw Error('请使用 v1.6.0 这样的版本号。')
   const { appName } = portable(v)
   if (fs.existsSync(path.join(stored(v), appName))) return stored(v)
-  return v === version() ? root : legacy(v)
+  return v === version() ? currentDir : legacy(v)
 }
 function manifest(dir, v) {
   const { appName, checksum } = portable(v)
@@ -72,7 +75,10 @@ export async function verifyApp(v, dir = source(v)) {
 export async function archiveApp(v = version()) {
   const { appName, checksum } = portable(v)
   const isCurrent = v === version()
-  const info = await verifyApp(v, isCurrent && fs.existsSync(file(appName)) ? root : source(v))
+  const info = await verifyApp(
+    v,
+    isCurrent && fs.existsSync(path.join(currentDir, appName)) ? currentDir : source(v)
+  )
   const dest = localFolder('程序', v)
   const target = path.join(dest, appName),
     proof = path.join(dest, checksum)
@@ -102,7 +108,7 @@ export async function listApps(verify = false) {
     ...candidates(path.join(privateFolder, '程序'), ''),
     ...candidates('.cache', 'prior-')
   ])
-  if (fs.existsSync(file(appName))) names.add(version())
+  if (fs.existsSync(path.join(currentDir, appName))) names.add(version())
   if (!names.size) {
     console.log('本机没有可用 EXE。源码克隆不会带入便携程序。')
     return
@@ -111,7 +117,7 @@ export async function listApps(verify = false) {
   console.log('\nWindows 便携程序 · 本机记录')
   for (const v of [...names].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))) {
     const dir = source(v)
-    const label = dir === root ? '根目录' : dir === stored(v) ? '本地版本' : '旧版备份'
+    const label = dir === currentDir ? '当前版' : dir === stored(v) ? '本地版本' : '旧版备份'
     try {
       ensureRegular(root, path.join(dir, portable(v).appName))
       const hash = verify ? (await verifyApp(v, dir)).hash : manifest(dir, v)
@@ -121,11 +127,15 @@ export async function listApps(verify = false) {
       console.log('  ' + v + ' 文件缺失、格式有误或核验失败')
     }
   }
-  if (verify && fs.existsSync(file(appName)) && fs.existsSync(path.join(stored(version()), appName))) {
-    const current = await verifyApp(version(), root)
+  if (
+    verify &&
+    fs.existsSync(path.join(currentDir, appName)) &&
+    fs.existsSync(path.join(stored(version()), appName))
+  ) {
+    const current = await verifyApp(version(), currentDir)
     if (current.hash !== manifest(stored(version()), version()))
-      throw Error('根目录与已归档的同版本程序校验值不同，请分别核实文件来源。')
-    console.log('  根目录程序与 ' + version() + ' 的归档副本一致。')
+      throw Error('当前版与已归档的同版本程序校验值不同，请分别核实文件来源。')
+    console.log('  当前版程序与 ' + version() + ' 的归档副本一致。')
   }
   if (broken) throw Error('有版本需要检查，请勿使用有问题的副本。')
   if (!verify) console.log('显示校验文件中的摘要。取出程序时会核验实际文件和版本号。')

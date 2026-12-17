@@ -33,6 +33,8 @@ const approvedRoots = new Set([
   'src-tauri/build.rs',
   'README.md',
   'CHANGELOG.md',
+  'docs/使用说明.txt',
+  // Keep the old names for auditing earlier tags.
   'PRIVACY.md',
   '使用说明.txt',
   '版本管理教程.md',
@@ -362,7 +364,7 @@ try {
   }
   if (results.size) {
     for (const s of [...results].slice(0, 16)) console.error('  ' + s)
-    console.error('隐私检查拦截了 ' + results.size + ' 项。请按 PRIVACY.md 处理后重试。')
+    console.error('隐私检查拦截了 ' + results.size + ' 项。请按 docs/PRIVACY.md 处理后重试。')
     process.exitCode = 1
   } else if (stats.length) console.log('隐私检查通过 · ' + stats.join(' · '))
 } catch (err) {
