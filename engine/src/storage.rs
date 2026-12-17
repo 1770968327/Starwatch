@@ -140,6 +140,34 @@ pub fn open(dir: &Path, legacy: Option<&Path>) -> Result<Connection> {
     Ok(db)
 }
 
+/// Equivalent to fromRow in store.ts. Read directly into the outgoing snapshot,
+/// without converting each payload into an escaped JSON string and back.
+pub fn snapshot(db: &Connection, sql: &str, metadata: &str) -> Result<Value> {
+    let mut result: Value = serde_json::from_str(metadata)?;
+    let mut stmt = db.prepare_cached(sql)?;
+    let mut rows = stmt.query([])?;
+    let mut stories = Vec::with_capacity(3200);
+    while let Some(row) = rows.next()? {
+        let mut item: serde_json::Map<String, Value> =
+            serde_json::from_str(row.get_ref(0)?.as_str()?)?;
+        for (i, key) in ["firstSeen", "readAt", "savedAt", "openedAt"]
+            .iter()
+            .enumerate()
+        {
+            item.insert((*key).into(), row.get::<_, i64>(i + 1)?.into());
+        }
+        if let ValueRef::Text(bytes) = row.get_ref(5)? {
+            if !bytes.is_empty() {
+                let language: serde_json::Map<String, Value> = serde_json::from_slice(bytes)?;
+                item.extend(language);
+            }
+        }
+        stories.push(Value::Object(item));
+    }
+    result["entries"] = Value::Array(stories);
+    Ok(result)
+}
+
 fn bind(v: &Value) -> Result<Sql> {
     Ok(match v {
         Value::Null => Sql::Null,

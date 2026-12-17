@@ -2,7 +2,7 @@ import { DAY, type Source, type Story } from '../shared/model'
 import { classify, hash } from './parse'
 import issue from './github-picks.json'
 
-// This issue ships with the app. It never polls github.com or enters the breaking-news queue.
+// Historical sample for bookmark, migration and duplicate-release regression tests.
 export const edition: Source = {
   id: 'github-picks',
   name: 'GitHub 一周精选',
@@ -12,7 +12,6 @@ export const edition: Source = {
   enabled: true,
   count: issue.length
 }
-export const issueId = '2026-12-14'
 export const picks: Story[] = issue.map(({ project, detail, kind, title, summary, url, published }) => {
   const headline = project + ' ' + detail + ' · ' + title
   const extra = classify(headline, summary, edition)

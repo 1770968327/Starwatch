@@ -1,7 +1,7 @@
 {
   "name": "starwatch-desktop",
   "productName": "巡星 Starwatch",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "private": true,
   "description": "巡星 Starwatch · AI 新闻、X 关注与开源项目阅读器",
   "author": "Starwatch",
@@ -18,6 +18,7 @@
     "test:twitter": "node scripts/twitter-test.mjs",
     "test:github": "node scripts/github-test.mjs",
     "test:discovery": "node scripts/discovery-test.mjs && node scripts/project-filters-test.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
     "test:exe": "node scripts/exe-test.mjs",
     "format": "prettier --write src scripts",
     "release:check": "npm run privacy && node scripts/release-check.mjs",

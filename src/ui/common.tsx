@@ -77,7 +77,6 @@ export const cx = (...args: (string | boolean | undefined | null)[]) => args.fil
 export const asGroup = (s: Story): Cluster => ({ ...s, related: (s as Cluster).related || [] })
 export const members = (s: Story) => [s, ...((s as Cluster).related || [])]
 export const uniqueSources = (s: Story) => new Set(members(s).map((x) => x.source)).size
-export const allLabel = (count: number) => (count > 999 ? '999+' : String(count))
 export const errText = (e: unknown) => (e instanceof Error ? e.message : '操作未完成')
 export const fade = {
   initial: { opacity: 0, y: 5 },
@@ -261,13 +260,6 @@ export function WindowControls() {
         </button>
       </div>
     </>
-  )
-}
-export function CloseBtn({ close }: { close: () => void }) {
-  return (
-    <IconBtn label="关闭" onClick={close}>
-      <X size={18} />
-    </IconBtn>
   )
 }
 export function Save({ s }: { s: Story }) {

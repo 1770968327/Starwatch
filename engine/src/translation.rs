@@ -83,6 +83,39 @@ impl Translator {
 fn unpack(src: &[u8]) -> Result<Vec<u8>> {
     Ok(zstd::stream::decode_all(src)?)
 }
+type Graph = (&'static [u8], &'static [u8]);
+const ENCODER: Graph = (
+    include_bytes!("../../.cache/native/encoder-head.zst"),
+    include_bytes!("../../.cache/native/encoder-tail.zst"),
+);
+const DECODER: Graph = (
+    include_bytes!("../../.cache/native/decoder-head.zst"),
+    include_bytes!("../../.cache/native/decoder-tail.zst"),
+);
+fn unpack_graph((head, tail): Graph, buffer: &mut Vec<u8>) -> Result<()> {
+    let shared = include_bytes!("../../.cache/native/shared.zst");
+    buffer.clear();
+    for part in [head, shared.as_slice(), tail] {
+        zstd::stream::copy_decode(part, &mut *buffer)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn embedded_graphs_match_pinned_model() -> Result<()> {
+    let proof: Value =
+        serde_json::from_str(include_str!("../../assets/translation-model/hashes.json"))?;
+    let mut bytes = Vec::new();
+    for (graph, file) in [
+        (ENCODER, "onnx/encoder_model_quantized.onnx"),
+        (DECODER, "onnx/decoder_model_merged_quantized.onnx"),
+    ] {
+        unpack_graph(graph, &mut bytes)?;
+        assert_eq!(hash(&bytes), proof["hashes"][file]);
+    }
+    Ok(())
+}
+
 fn runtime(dir: &Path) -> Result<()> {
     const SHA: &str = "7788f3f38e9a339003f7d7e1bf47f928287cf409bb5273273149e1282fbf503f";
     fs::create_dir_all(dir)?;
@@ -130,16 +163,19 @@ impl Model {
         }
         let tokenizer = Tokenizer::from_bytes(serde_json::to_vec(&data)?)
             .map_err(|e| anyhow!("词表加载失败 {e}"))?;
-        let load = |src: &[u8]| -> Result<Session> {
+        // ORT owns the graph after creation so the next graph can reuse the buffer.
+        let mut bytes = Vec::with_capacity(60 * 1024 * 1024);
+        let mut load = |graph: Graph| -> Result<Session> {
+            unpack_graph(graph, &mut bytes)?;
             Ok(Session::builder()?
                 .with_intra_threads(3)?
                 .with_inter_threads(1)?
-                .commit_from_memory(&unpack(src)?)?)
+                .commit_from_memory(&bytes)?)
         };
         Ok(Self {
             tokenizer,
-            encoder: load(include_bytes!("../../.cache/native/encoder.zst"))?,
-            decoder: load(include_bytes!("../../.cache/native/decoder.zst"))?,
+            encoder: load(ENCODER)?,
+            decoder: load(DECODER)?,
         })
     }
     fn translate(&mut self, text: &str) -> Result<String> {

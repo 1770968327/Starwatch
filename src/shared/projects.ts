@@ -66,4 +66,3 @@ export const validRepo = (s: unknown): s is string =>
   !/^\.{1,2}$/.test(s.split('/')[1])
 export const projectUrl = (repo: string) => 'https://github.com/' + repo
 export const growing = (p: Project) => (p.gain || 0) >= MIN_GAIN
-export const byGain = (a: Project, b: Project) => (b.gain || 0) - (a.gain || 0) || b.stars - a.stars

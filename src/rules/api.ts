@@ -2,7 +2,7 @@ import { sync, task, host, emit, Bytes, reply } from './bridge'
 import { accountOf } from '../domain/twitter'
 import { NewsService } from '../domain/service'
 import { CodexCli } from '../domain/codex'
-import { NewsStore } from '../domain/store'
+import { entryQuery, NewsStore } from '../domain/store'
 import { ProjectLibrary } from '../domain/projects'
 import { briefNotice, sender, storyNotice, testNotice, type Notice } from '../domain/delivery'
 import { CHANNELS, clip, cluster, dateKey, digest, titleOf, type NewsApi, type Signal } from '../shared/model'
@@ -83,7 +83,6 @@ function boot(version: string, selfCheck: boolean) {
   handle('searchProjects', (q, more) => library.search(q, more === true))
   handle('saveProject', (repo, value) => library.save(repo, value === true))
   handle('openProject', (repo) => host('link', library.url(repo)))
-  handle('snapshot', () => svc.snapshot())
   handle('profile', (id) => {
     const s = store.sources().find((x) => x.id === id && x.group === 'twitter')
     if (!s) throw Error('该账号未订阅')
@@ -179,6 +178,9 @@ function boot(version: string, selfCheck: boolean) {
 }
 Object.assign(globalThis, {
   boot,
+  entryQuery,
+  // The Rust owner reads the entries on this same turn, without a JSON trip through QuickJS.
+  snapshotMeta: () => JSON.stringify(svc.snapshot([])),
   start: () => svc.start(),
   tick: () =>
     void svc.tick().catch(() => broadcast({ kind: 'notice', message: '自动更新遇到问题，请稍后刷新' })),

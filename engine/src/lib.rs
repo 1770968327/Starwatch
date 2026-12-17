@@ -201,7 +201,7 @@ type Replies = Rc<RefCell<HashMap<u32, Answer>>>;
 type Jobs = Rc<RefCell<HashMap<u32, oneshot::Sender<()>>>>;
 fn api(
     ctx: Ctx<'_>,
-    db: rusqlite::Connection,
+    db: Rc<rusqlite::Connection>,
     rt: tokio::runtime::Handle,
     services: Services,
     tx: mpsc::Sender<Action>,
@@ -273,7 +273,7 @@ fn run(
     rx: mpsc::Receiver<Action>,
     ready: &mpsc::SyncSender<Result<Value, String>>,
 ) -> Result<()> {
-    let db = storage::open(&config.dir, config.legacy.as_deref())?;
+    let db = Rc::new(storage::open(&config.dir, config.legacy.as_deref())?);
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(3)
         .enable_all()
@@ -293,7 +293,7 @@ fn run(
     let bounds = ctx.with(|c| -> Result<String> {
         api(
             c.clone(),
-            db,
+            db.clone(),
             rt.handle().clone(),
             services,
             tx,
@@ -338,6 +338,19 @@ fn run(
                         active = true;
                         g.get::<_, Function>("start")?.call::<_, ()>(())?
                     }
+                }
+                Action::Call(op, _, answer) if op == "snapshot" => {
+                    // Only the packaged rules supply this query. Never accept SQL from a window.
+                    let query: String = g.get("entryQuery")?;
+                    let meta = g
+                        .get::<_, Function>("snapshotMeta")?
+                        .call::<_, String>(())
+                        .catch(&c)
+                        .map_err(|_| "无法读取新闻设置".to_owned());
+                    let _ = answer.send(meta.and_then(|raw| {
+                        storage::snapshot(&db, &query, &raw)
+                            .map_err(|_| "无法读取新闻列表".to_owned())
+                    }));
                 }
                 Action::Call(op, args, answer) => {
                     id = id.wrapping_add(1);

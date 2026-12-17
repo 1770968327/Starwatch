@@ -22,14 +22,14 @@
 git status --short --branch
 git remote
 git log -1 --oneline
-git tag --list v3.0.1
+git tag --list v3.1.0
 npm.cmd run release:check
 ```
 
 - 确认所在分支是 `main`，需要分享的改动都已提交。检查分支历史、作者信息、截图及素材授权。首次使用建议选择私有仓库。
 - `release:check` 扫描工作目录、暂存区和本地分支及标签历史，核对发布目录中的两个文件、EXE 版本、SHA-256 和标签记录。自动检查无法代替人工审核。
-- `v3.0.1` 的 EXE 约 115 MiB，超过 GitHub 普通 Git 仓库的单文件限制。请使用 [GitHub Releases](https://docs.github.com/zh/repositories/releasing-projects-on-github/about-releases) 分发，详见[大文件说明](https://docs.github.com/zh/repositories/working-with-files/managing-large-files/about-large-files-on-github)。
-- 如果同一版本被重新打包过，校验值可能变化。可以在 `本地版本\程序\v3.0.1` 找到原归档。新版本按[版本教程](版本管理教程.md)重新编号并打标签，保留原有标签。
+- `v3.1.0` 的 EXE 约 95 MiB。源码和发行程序分开管理，请使用 [GitHub Releases](https://docs.github.com/zh/repositories/releasing-projects-on-github/about-releases) 分发，详见[大文件说明](https://docs.github.com/zh/repositories/working-with-files/managing-large-files/about-large-files-on-github)。
+- 如果同一版本被重新打包过，校验值可能变化。可以在 `本地版本\程序\v3.1.0` 找到原归档。新版本按[版本教程](版本管理教程.md)重新编号并打标签，保留原有标签。
 
 ## 首次推送仓库
 
@@ -45,7 +45,7 @@ git remote add origin $repo
 
 ```powershell
 git push -u origin main
-git push origin refs/tags/v3.0.1
+git push origin refs/tags/v3.1.0
 ```
 
 4. 在 GitHub 首页核对 README 和目录，再打开 Tags 核对版本。若已有其他远程历史或推送被拒绝，先检查原因，保留双方的提交。参见 [GitHub 导入本机代码指南](https://docs.github.com/zh/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github)。
@@ -54,8 +54,8 @@ git push origin refs/tags/v3.0.1
 
 ## 给版本添加可下载的程序
 
-1. 打开仓库的 **Releases**，选择 **Draft a new release**，选中已推送的 `v3.0.1` 标签。
-2. 标题可用「巡星 Starwatch v3.0.1 · Windows x64 便携版」。从[更新记录](../CHANGELOG.md)取对应版本说明，注明需要 WebView2。
+1. 打开仓库的 **Releases**，选择 **Draft a new release**，选中已推送的 `v3.1.0` 标签。
+2. 标题可用「巡星 Starwatch v3.1.0 · Windows x64 便携版」。从[更新记录](../CHANGELOG.md)取对应版本说明，注明需要 WebView2。
 3. 将 `release` 目录里的 EXE 和同名 `.sha256` 拖到附件区。等待两个文件上传结束，复核文件名、标签和可见性，再点 **Publish release**。
 4. 打开已发布版本，确认 **Assets** 里有这两个文件。GitHub 另外提供的 `Source code` 压缩包只包含标签对应的源码。参见[管理 GitHub 发行版](https://docs.github.com/zh/repositories/releasing-projects-on-github/managing-releases-in-a-repository)。
 
@@ -70,7 +70,7 @@ $expected = ((Get-Content -LiteralPath '.\巡星Starwatch.sha256' -First 1) -spl
 $actual -eq $expected
 ```
 
-3. 确认来源可信后双击 EXE 即可使用。v3.0.1 尚未进行 Windows 代码签名，首次下载可能出现 [SmartScreen 提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)。SHA-256 用于核对文件内容，不能证明发布者身份。程序会在当前 Windows 账号下保存数据。如果系统缺少 WebView2，先安装 [Microsoft 提供的运行时](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)。
+3. 确认来源可信后双击 EXE 即可使用。v3.1.0 尚未进行 Windows 代码签名，首次下载可能出现 [SmartScreen 提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)。SHA-256 用于核对文件内容，不能证明发布者身份。程序会在当前 Windows 账号下保存数据。如果系统缺少 WebView2，先安装 [Microsoft 提供的运行时](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)。
 4. 另一台电脑的收藏、关注、密钥和推送设置不会随 EXE 传过来。需要时重新登录 Codex CLI、配置 API 与推送。请勿通过仓库或 Release 传送个人数据库、令牌或密钥。
 
 ## 文件组织依据

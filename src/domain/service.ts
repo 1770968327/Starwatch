@@ -129,10 +129,10 @@ export class NewsService {
   news() {
     return cluster(visibleEntries(this.store.entries(), this.store.prefs(), this.store.sources()))
   }
-  snapshot(): Snapshot {
+  snapshot(entries = this.store.entries()): Snapshot {
     const keys = this.store.keys()
     return {
-      entries: this.store.entries(),
+      entries,
       sources: this.store.sources().map(({ etag, modified, ...s }) => s),
       deliveries: this.store.logs(),
       prefs: this.store.prefs(),

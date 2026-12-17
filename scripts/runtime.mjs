@@ -20,14 +20,45 @@ if (!fs.existsSync(dll)) {
   fs.writeFileSync(dll, unzipSync(bytes, { filter: (file) => file.name === name })[name])
 }
 if (hash(fs.readFileSync(dll)) !== expected) throw Error('ONNX Runtime 校验失败')
-for (const [name, file] of Object.entries({
-  dll,
-  encoder: 'assets/translation-model/onnx/encoder_model_quantized.onnx',
-  decoder: 'assets/translation-model/onnx/decoder_model_merged_quantized.onnx',
-  tokenizer: 'assets/translation-model/tokenizer.json'
-})) {
+function pack(name, raw) {
   const dest = '.cache/native/' + name + '.zst'
-  const raw = fs.readFileSync(file)
-  if (!fs.existsSync(dest) || hash(zstdDecompressSync(fs.readFileSync(dest))) !== hash(raw))
-    fs.writeFileSync(dest, zstdCompressSync(raw))
+  if (fs.existsSync(dest) && zstdDecompressSync(fs.readFileSync(dest)).equals(raw)) return
+  const compressed = zstdCompressSync(raw)
+  if (!zstdDecompressSync(compressed).equals(raw)) throw Error('压缩校验失败 ' + name)
+  fs.writeFileSync(dest, compressed)
+}
+
+pack('dll', fs.readFileSync(dll))
+pack('tokenizer', fs.readFileSync('assets/translation-model/tokenizer.json'))
+
+// Both ONNX graphs embed the same large tensor. Store its exact bytes once.
+// If a future model has no common block, each tail becomes the entire file.
+const encoder = fs.readFileSync('assets/translation-model/onnx/encoder_model_quantized.onnx')
+const decoder = fs.readFileSync('assets/translation-model/onnx/decoder_model_merged_quantized.onnx')
+const mid = Math.floor(encoder.length / 2)
+const sample = encoder.subarray(mid, mid + 2048)
+const match = decoder.indexOf(sample)
+let a = 0,
+  b = 0,
+  size = 0
+if (match >= 0 && sample.length) {
+  a = mid
+  b = match
+  while (a > 0 && b > 0 && encoder[a - 1] === decoder[b - 1]) {
+    a--
+    b--
+  }
+  size = mid - a + sample.length
+  while (a + size < encoder.length && b + size < decoder.length && encoder[a + size] === decoder[b + size])
+    size++
+}
+const shared = encoder.subarray(a, a + size)
+if (!decoder.subarray(b, b + size).equals(shared)) throw Error('模型共用数据校验失败')
+pack('shared', shared)
+for (const [name, model, offset] of [
+  ['encoder', encoder, a],
+  ['decoder', decoder, b]
+]) {
+  pack(name + '-head', model.subarray(0, offset))
+  pack(name + '-tail', model.subarray(offset + size))
 }

@@ -119,6 +119,10 @@ export function validateKey(key: Secret, raw: string) {
   return token
 }
 
+// The native snapshot and the domain rules use the same window, order and saved items.
+export const entryQuery =
+  'SELECT payload,firstSeen,readAt,savedAt,openedAt,language FROM items WHERE id IN (SELECT id FROM items ORDER BY published DESC LIMIT 3200) OR savedAt>0 OR openedAt>0 ORDER BY published DESC'
+
 type Row = {
   payload: string
   firstSeen: number
@@ -384,9 +388,7 @@ export class NewsStore {
     return inserted
   }
   entries() {
-    const rows = this.stmt(
-      'SELECT payload,firstSeen,readAt,savedAt,openedAt,language FROM items WHERE id IN (SELECT id FROM items ORDER BY published DESC LIMIT 3200) OR savedAt>0 OR openedAt>0 ORDER BY published DESC'
-    ).all()
+    const rows = this.stmt(entryQuery).all()
     return rows.map((r) => fromRow(r as unknown as Row))
   }
   story(id: string): Story | undefined {
