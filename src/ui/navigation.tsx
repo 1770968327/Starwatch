@@ -195,27 +195,25 @@ export function Sidebar({ compact, collapse }: { compact: boolean; collapse: () 
       </div>
       <nav className="side-bottom">
         {Nav(bottom[0])}
-        <div className="bottom-tools">
-          <Tooltip title={compact ? '推送设置' : null} placement="right">
-            <button
-              className={cx('nav-item', pushing && 'selected')}
-              aria-label="推送设置"
-              aria-current={pushing ? 'page' : undefined}
-              onClick={() => go('settings', 'notify')}
-            >
-              {pushing && (
-                <motion.span
-                  layoutId="nav-highlight"
-                  className="nav-highlight"
-                  transition={{ type: 'spring', damping: 31, stiffness: 385 }}
-                />
-              )}
-              <Bell className="nav-icon" size={17} strokeWidth={1.75} />
-              <span className="nav-label">推送设置</span>
-            </button>
-          </Tooltip>
-          {Nav(bottom[1])}
-        </div>
+        <Tooltip title={compact ? '推送设置' : null} placement="right">
+          <button
+            className={cx('nav-item', pushing && 'selected')}
+            aria-label="推送设置"
+            aria-current={pushing ? 'page' : undefined}
+            onClick={() => go('settings', 'notify')}
+          >
+            {pushing && (
+              <motion.span
+                layoutId="nav-highlight"
+                className="nav-highlight"
+                transition={{ type: 'spring', damping: 31, stiffness: 385 }}
+              />
+            )}
+            <Bell className="nav-icon" size={17} strokeWidth={pushing ? 2.05 : 1.75} />
+            <span className="nav-label">推送设置</span>
+          </button>
+        </Tooltip>
+        {Nav(bottom[1])}
       </nav>
     </aside>
   )

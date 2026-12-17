@@ -253,33 +253,6 @@ button.side-title:hover {
 .side-bottom .nav-item {
   height: 34px;
 }
-.bottom-tools {
-  display: flex;
-  gap: 2px;
-  align-items: center;
-}
-.bottom-tools .nav-item {
-  font-size: 0.8125rem;
-  gap: 7px;
-  flex: 1 1 auto;
-  width: auto;
-  justify-content: center;
-  padding: 0 5px;
-}
-.bottom-tools .nav-item + .nav-item {
-  justify-content: flex-start;
-}
-.bottom-tools .nav-item svg {
-  width: 16px;
-  height: 16px;
-}
-.compact .bottom-tools {
-  display: contents;
-}
-.compact .bottom-tools .nav-item {
-  width: 100%;
-  justify-content: center;
-}
 .compact .nav-label,
 .compact .nav-count,
 .compact .brand span,

@@ -154,10 +154,6 @@
 :root[data-large-ui='true'] .nav-item {
   gap: 9px;
 }
-:root[data-large-ui='true'] .bottom-tools .nav-item {
-  padding-inline: 3px;
-  gap: 5px;
-}
 :root[data-large-ui='true'] .pref-tabs button {
   padding-inline: 9px;
   gap: 5px;

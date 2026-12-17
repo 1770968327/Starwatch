@@ -1,6 +1,6 @@
 # 巡星 Starwatch
 
-**Windows 上的个人 AI 行业阅读器** · v3.1.0 · Windows 10 / 11 x64 · Tauri 2 + Rust
+**Windows 上的个人 AI 行业阅读器** · v3.1.1 · Windows 10 / 11 x64 · Tauri 2 + Rust
 
 早上用一份简报了解 AI 行业，白天追踪官方发布和关注的 X 账号。遇到英文长文，可以在同一个窗口离线翻译全文，按段落对照阅读。
 
@@ -8,7 +8,7 @@
 
 ![巡星今日速览，汇集焦点报道、热门话题和实时快讯](docs/images/overview.png)
 
-v3.1.0 便携版约 95 MiB，完整内置离线翻译模型和中英文字体。新闻列表由 Rust 直接读取，测试方法和结果见[开发指南](docs/开发指南.md)。
+v3.1.1 便携版约 95 MiB，完整内置离线翻译模型和中英文字体。新闻列表由 Rust 直接读取，测试方法和结果见[开发指南](docs/开发指南.md)。
 
 ## 下载与运行
 
@@ -16,7 +16,7 @@ v3.1.0 便携版约 95 MiB，完整内置离线翻译模型和中英文字体。
 2. 把 EXE 放在固定文件夹，双击启动。**便携版免安装**，阅读和离线翻译无需 Node.js、Rust、模型密钥或单独下载模型。如果电脑缺少 WebView2，请安装 [Microsoft WebView2 运行时](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)。
 3. 打开「X 关注」管理账号，在「我的关注」添加关键词。需要手机提醒时，到「推送设置」配置企业微信群机器人或 Server 酱，先发送测试消息。
 
-> v3.1.0 的 Windows 程序尚未进行代码签名。若出现[系统提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，请先确认仓库和发布者可信，再按[校验步骤](docs/发布到GitHub.md)核对 SHA-256。
+> v3.1.1 的 Windows 程序尚未进行代码签名。若出现[系统提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，请先确认仓库和发布者可信，再按[校验步骤](docs/发布到GitHub.md)核对 SHA-256。
 
 **换电脑**　程序与个人数据分开保存。只下载 EXE 时，收藏、订阅和设置不会从另一台电脑自动同步。需要在线摘要、手机推送或 Codex CLI 时，在新电脑上重新配置相应服务。详见[备份与隐私说明](docs/PRIVACY.md)。
 

@@ -126,6 +126,26 @@ async function key(field, key) {
   await page.keyboard.press(key)
   await page.waitForTimeout(135)
 }
+async function checkSidebarFooter() {
+  const rows = await page.locator('.side-bottom button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { left, top, width, bottom } = button.getBoundingClientRect()
+      const icon = button.querySelector('.nav-icon').getBoundingClientRect()
+      return { name: button.getAttribute('aria-label'), left, top, width, bottom, icon: icon.left }
+    })
+  )
+  assert.deepEqual(
+    rows.map((row) => row.name),
+    ['订阅源', '推送设置', '设置']
+  )
+  for (const [index, row] of rows.entries()) {
+    assert.equal(row.left, rows[0].left)
+    assert.equal(row.icon, rows[0].icon)
+    assert.equal(row.width, rows[0].width)
+    if (index) assert.ok(row.top >= rows[index - 1].bottom, 'Footer buttons must stack vertically')
+  }
+  assert.ok(rows[2].bottom <= (await page.evaluate(() => innerHeight)))
+}
 async function checkDefault() {
   const f = await faces('.type-preview h3')
   const body = await faces('.type-preview p')
@@ -148,7 +168,9 @@ try {
     await page.locator('.sidebar nav').first().locator('button').nth(1).getAttribute('aria-label'),
     'X 关注'
   )
+  await checkSidebarFooter()
   await tap('收起侧栏')
+  await checkSidebarFooter()
   await tap('展开侧栏')
   await tap('大模型')
   const first = page.locator('.story-body').first()
@@ -215,8 +237,13 @@ try {
   await tap('新闻简报')
   await shot('max-brief')
   await tap('订阅源')
+  await checkSidebarFooter()
   await shot('max-sources')
   await tap('推送设置')
+  assert.equal(
+    await page.locator('.side-bottom [aria-current="page"]').getAttribute('aria-label'),
+    '推送设置'
+  )
   await shot('max-push')
   await tap('设置')
   await tap('关于')

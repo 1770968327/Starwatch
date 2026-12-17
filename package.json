@@ -1,7 +1,7 @@
 {
   "name": "starwatch-desktop",
   "productName": "巡星 Starwatch",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "private": true,
   "description": "巡星 Starwatch · AI 新闻、X 关注与开源项目阅读器",
   "author": "Starwatch",
