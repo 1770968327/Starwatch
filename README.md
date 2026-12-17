@@ -1,6 +1,6 @@
 # 巡星 Starwatch
 
-**Windows 上的个人 AI 行业阅读器** · v3.1.1 · Windows 10 / 11 x64 · Tauri 2 + Rust
+**Windows 上的个人 AI 行业阅读器** · v3.1.2 · Windows 10 / 11 x64 · Tauri 2 + Rust
 
 早上用一份简报了解 AI 行业，白天追踪官方发布和关注的 X 账号。遇到英文长文，可以在同一个窗口离线翻译全文，按段落对照阅读。
 
@@ -8,19 +8,31 @@
 
 ![巡星今日速览，汇集焦点报道、热门话题和实时快讯](docs/images/overview.png)
 
-v3.1.1 便携版约 95 MiB，完整内置离线翻译模型和中英文字体。新闻列表由 Rust 直接读取，测试方法和结果见[开发指南](docs/开发指南.md)。
-
 ## 下载与运行
 
-1. 登录有访问权限的 GitHub 账号，打开[最新发行版](https://github.com/1770968327/Starwatch/releases/latest)，从 **Assets** 下载 `Starwatch.exe`。可同时下载 `Starwatch.sha256` 核对文件。GitHub 自动生成的 `Source code (zip)` 只包含源码。
-2. 把 EXE 放在固定文件夹，双击启动。**便携版免安装**，阅读和离线翻译无需 Node.js、Rust、模型密钥或单独下载模型。如果电脑缺少 WebView2，请安装 [Microsoft WebView2 运行时](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)。
-3. 打开「X 关注」管理账号，在「我的关注」添加关键词。需要手机提醒时，到「推送设置」配置企业微信群机器人或 Server 酱，先发送测试消息。
+登录有访问权限的 GitHub 账号，在[最新发行版](https://github.com/1770968327/Starwatch/releases/latest)的 **Assets** 中任选一种。两个版本使用同一份应用程序，均包含中英文字体和离线翻译模型。
 
-> v3.1.1 的 Windows 程序尚未进行代码签名。若出现[系统提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，请先确认仓库和发布者可信，再按[校验步骤](docs/发布到GitHub.md)核对 SHA-256。
+| 版本 | 下载文件 | 使用方式 |
+| --- | --- | --- |
+| 安装版 · 约 84 MiB | [Starwatch-Setup.exe](https://github.com/1770968327/Starwatch/releases/latest/download/Starwatch-Setup.exe) | 选择安装目录和快捷方式，点击「立即安装」。可从 Windows 设置中卸载。 |
+| 免安装版 · 约 95 MiB | [Starwatch.exe](https://github.com/1770968327/Starwatch/releases/latest/download/Starwatch.exe) | 保存到固定文件夹后双击启动。 |
+
+<details>
+<summary>预览安装器</summary>
+
+![巡星安装器，含安装目录、桌面快捷方式和开始菜单选项](docs/images/setup.png)
+
+</details>
+
+两种版本均需 [Microsoft WebView2 运行时](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)。安装版使用 Windows 自带的 .NET Framework 4.x 显示向导，默认安装到当前账号的 %LOCALAPPDATA%\Programs\Starwatch。卸载保留订阅、收藏和设置。阅读和离线翻译无需 Node.js、Rust 或模型密钥。
+
+打开「X 关注」管理账号，在「我的关注」添加关键词。需要手机提醒时，到「推送设置」配置企业微信群机器人或 Server 酱，先发送测试消息。
+
+> v3.1.2 的 Windows 程序尚未进行代码签名。若出现[系统提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，请先确认仓库和发布者可信，再按[校验步骤](docs/发布到GitHub.md)核对 SHA-256。
 
 **换电脑**　程序与个人数据分开保存。只下载 EXE 时，收藏、订阅和设置不会从另一台电脑自动同步。需要在线摘要、手机推送或 Codex CLI 时，在新电脑上重新配置相应服务。详见[备份与隐私说明](docs/PRIVACY.md)。
 
-**同机更新**　按 `Ctrl + Q` 完全退出，备份数据后用新版 EXE 替换原文件。首次从 1.x 或 2.x 升级到 3.x 会复制并校验旧数据库，旧库继续保留。避免同时运行两个版本，以免重复推送。
+**同机更新**　按 `Ctrl + Q` 完全退出，备份数据后，安装版重新运行新版安装器，便携版直接替换 EXE。首次从 1.x 或 2.x 升级到 3.x 会复制并校验旧数据库，旧库继续保留。避免同时运行两个版本，以免重复推送。
 
 ## 日常使用
 
@@ -57,7 +69,7 @@ v3.1.1 便携版约 95 MiB，完整内置离线翻译模型和中英文字体。
 
 ## 从源码构建
 
-在 Windows x64 上准备 Node.js 24、npm、Git for Windows、Rust stable MSVC、Visual Studio C++ 桌面生成工具、Windows SDK 和 WebView2。首次构建需要联网。检查脚本后，在仓库根目录的 PowerShell 中依次运行。
+在 Windows x64 上准备 Node.js 24、npm、Git for Windows、Rust stable MSVC、Visual Studio C++ 桌面生成工具、Windows SDK、WebView2、.NET Framework 4.x 和 NSIS 3。首次构建需要联网。检查脚本后，在仓库根目录的 PowerShell 中依次运行。
 
 ```powershell
 npm.cmd ci
@@ -66,10 +78,11 @@ npm.cmd run fonts:prepare
 npm.cmd run check
 npm.cmd run test:engine
 npm.cmd run pack
+npm.cmd run test:setup
 npm.cmd run test:ui
 ```
 
-生成的便携版和 SHA-256 校验文件位于 `release/`。构建只写入本机。开发、专项测试和本地交付见[开发指南](docs/开发指南.md)。
+生成的安装版、便携版和两份 SHA-256 校验文件位于 `release/`。构建只写入本机。开发、专项测试和本地交付见[开发指南](docs/开发指南.md)。
 
 | 目录 | 内容 |
 | --- | --- |

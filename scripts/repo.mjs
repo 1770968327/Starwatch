@@ -15,7 +15,17 @@ import {
   ensureRegular,
   versionPattern
 } from './git-local.mjs'
-import { version, currentDir, archiveApp, listApps, localFolder, hashFile } from './versions.mjs'
+import {
+  version,
+  currentDir,
+  archiveApp,
+  archiveSetup,
+  verifyApp,
+  verifySetup,
+  listApps,
+  localFolder,
+  hashFile
+} from './versions.mjs'
 
 const config = (key, local = false) =>
   git(['config', ...(local ? ['--local'] : []), '--get', key], undefined, [0, 1])
@@ -265,10 +275,27 @@ async function tag() {
   if (!fs.existsSync(path.join(currentDir, '巡星Starwatch.exe')))
     throw Error('请先运行 npm run pack 和 npm run deliver。')
   const commit = head()
+  const staged = await verifyApp(v, file('release'))
+  const current = await verifyApp(v, currentDir)
+  if (staged.hash !== current.hash) throw Error('请先交付本次构建的便携版。')
+  await verifySetup(v, file('release'), current.hash)
   const info = await archiveApp(v)
+  const installer = await archiveSetup(v, info.hash)
   requireClean()
   if (commit !== head()) throw Error('当前提交已改变，未创建标签。')
-  git(['tag', '-a', v, '-m', '巡星 Starwatch ' + v + '\n\nWindows x64 SHA-256 ' + info.hash, commit])
+  git([
+    'tag',
+    '-a',
+    v,
+    '-m',
+    '巡星 Starwatch ' +
+      v +
+      '\n\nWindows x64 SHA-256 ' +
+      info.hash +
+      '\nWindows x64 Setup SHA-256 ' +
+      installer,
+    commit
+  ])
   console.log('已在本机标记 ' + v + ' · ' + commit.slice(0, 10) + '。未发布到网络。')
 }
 function guide() {

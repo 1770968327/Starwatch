@@ -41,6 +41,7 @@
 /docs/版本管理教程.html
 /docs/images/*
 !/docs/images/overview.png
+!/docs/images/setup.png
 !/docs/images/projects.png
 !/docs/images/reading.png
 !/docs/images/usage.png

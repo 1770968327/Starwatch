@@ -47,6 +47,7 @@ const historicalFiles = new Set([
 ])
 const imageIndex = 'docs/reviewed-images.json'
 const paths = [
+  /^scripts\/installer\/(?:Setup\.cs|Wizard\.xaml|Installer\.nsi|Check\.cs|setup\.manifest)$/,
   /^scripts\/support\/(?:database|http|cli-host)\.ts$/,
   /^engine\/(?:src|tests|examples)\/[\w-]+\.rs$/,
   /^src-tauri\/src\/[\w-]+\.rs$/,
@@ -58,7 +59,7 @@ const paths = [
   /^assets\/(?:mark\.svg|starwatch\.png|orbit\.png|blue\.png|gold\.png|wave\.png|生成记录\.md|project-notes\.json|seed\.json|translation-model\/hashes\.json)$/,
   /^assets\/legal\/[\w.-]+\.txt$/,
   /^docs\/(?:[\w-]+\/)*[\w\u3400-\u9fff.-]+\.md$/,
-  /^docs\/(?:reviewed-images\.json|images\/(?:overview|projects|reading|usage|typography)\.png)$/
+  /^docs\/(?:reviewed-images\.json|images\/(?:overview|projects|reading|usage|typography|setup)\.png)$/
 ]
 const confidentialName =
   /(?:^|[/.\\_-])(?:env|auth|access[._-]?tokens?|private[._-]?key|secrets?|passwords?|credentials?|cookies?|backups?|history|sessions?|profiles?|webhooks?|id_rsa|sqlite\d?|log|dump|local|appdata|tidea[iI]news)(?:$|[\\/._-])/i

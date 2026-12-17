@@ -90,7 +90,7 @@ try {
       })
     )
   )
-  assert.equal(await page.locator('#home img').count(), 5)
+  assert.equal(await page.locator('#home img').count(), 6)
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.locator('.brand').click()
   await page.waitForFunction(() => location.hash === '#guide')
@@ -98,7 +98,7 @@ try {
   await page.emulateMedia({ media: 'print' })
   assert.equal(await page.locator('header:visible,aside:visible,button:visible').count(), 0)
   assert.deepEqual(failures, [])
-  console.log('通过 · 离线加载、内部链接、五张示例图、搜索、复制、深色模式和打印样式')
+  console.log('通过 · 离线加载、内部链接、六张示例图、搜索、复制、深色模式和打印样式')
 } finally {
   await browser.close()
 }

@@ -71,6 +71,35 @@ export async function verifyApp(v, dir = source(v)) {
   if (appVersion(exe) !== v) throw Error('EXE 内部版本与目标不符，未归档。请先完成打包和交付。')
   return { v, dir, exe, hash: expected }
 }
+export const setupFiles = ['Starwatch-Setup.exe', 'Starwatch-Setup.sha256']
+
+export async function verifySetup(v, dir, appHash) {
+  const [exe, proof] = setupFiles.map((name) => path.join(dir, name))
+  ensureRegular(root, exe)
+  ensureRegular(root, proof)
+  const hash = await hashFile(exe)
+  if (fs.readFileSync(proof, 'utf8').trim() !== hash + '  ' + setupFiles[0] || appVersion(exe) !== v)
+    throw Error('安装版版本号或校验值不一致。')
+  // Setup.cs embeds the expected application digest as a .NET string literal
+  // and verifies the installed file against it before offering to launch.
+  if (!/^[a-f0-9]{64}$/.test(appHash) || !fs.readFileSync(exe).includes(Buffer.from(appHash, 'utf16le')))
+    throw Error('安装包内的程序校验值与便携版不一致。')
+  return hash
+}
+
+export async function archiveSetup(v, appHash) {
+  const release = file('release')
+  const hash = await verifySetup(v, release, appHash)
+  const dest = localFolder('程序', v)
+  if (!setupFiles.some((name) => fs.existsSync(path.join(dest, name)))) {
+    for (const name of setupFiles)
+      fs.copyFileSync(path.join(release, name), path.join(dest, name), fs.constants.COPYFILE_EXCL)
+  }
+  if ((await verifySetup(v, dest, appHash)) !== hash)
+    throw Error('安装版归档与发行文件不一致，已保留原归档。')
+  return hash
+}
+
 export async function archiveApp(v = version()) {
   const { appName, checksum } = portable(v)
   const isCurrent = v === version()
@@ -117,7 +146,17 @@ export async function listApps(verify = false) {
     try {
       ensureRegular(root, path.join(dir, portable(v).appName))
       const hash = verify ? (await verifyApp(v, dir)).hash : manifest(dir, v)
-      console.log('  ' + v.padEnd(11) + label + '   ' + hash.slice(0, 12) + '…  ' + (verify ? '已核验' : ''))
+      const hasSetup = setupFiles.some((name) => fs.existsSync(path.join(dir, name)))
+      if (verify && hasSetup) await verifySetup(v, dir, hash)
+      console.log(
+        '  ' +
+          v.padEnd(11) +
+          (hasSetup ? '便携版和安装版' : label) +
+          '   ' +
+          hash.slice(0, 12) +
+          '…  ' +
+          (verify ? '已核验' : '')
+      )
     } catch {
       broken = true
       console.log('  ' + v + ' 文件缺失、格式有误或核验失败')
