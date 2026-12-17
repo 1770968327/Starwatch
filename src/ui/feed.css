@@ -83,7 +83,8 @@
   border-radius: 7px;
   z-index: -1;
 }
-.story:is(:hover, :focus-within)::before {
+.story:not([data-reader-return]):hover::before,
+.story:has(:focus-visible)::before {
   opacity: 1;
 }
 .story .save {

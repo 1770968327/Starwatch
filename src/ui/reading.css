@@ -60,7 +60,7 @@
   text-align: center;
   overflow: hidden;
 }
-.story-body:hover h3,
+.story:not([data-reader-return]) .story-body:hover h3,
 .brief-item button:hover h3,
 .related button:hover p {
   color: var(--on);
@@ -97,7 +97,7 @@
   object-fit: cover;
   transition: transform 0.4s cubic-bezier(0.15, 0.67, 0.35, 1);
 }
-.story-body:hover img {
+.story:not([data-reader-return]) .story-body:hover img {
   transform: scale(1.035);
 }
 .photo.large {

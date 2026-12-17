@@ -454,6 +454,18 @@ function Filters({
   const filterKey = JSON.stringify([source, category, lang, high, order])
   const lastFilter = useRef(filterKey)
   const listRef = useRef<HTMLDivElement>(null)
+  const pointerOrigin = useRef<HTMLButtonElement | null>(null)
+  const [restingStory, setRestingStory] = useState<string>()
+  // A pointer click must not become a keyboard selection when Escape closes the reader.
+  // Keep a separate anchor so J/K can still continue from the article just read.
+  const openStory = (event: React.MouseEvent<HTMLButtonElement>, story: Cluster) => {
+    if (event.detail > 0) {
+      pointerOrigin.current = event.currentTarget
+      event.currentTarget.blur()
+      setRestingStory(story.id)
+    }
+    read(story, selected)
+  }
   useEffect(() => {
     if (lastFilter.current !== filterKey) {
       lastFilter.current = filterKey
@@ -486,7 +498,10 @@ function Filters({
             : 0
       const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>('.story-body') || [])
       if (!direction || !rows.length) return
-      const index = rows.indexOf(body as HTMLElement)
+      const anchor = body || (event.target === document.body ? pointerOrigin.current : null)
+      const index = rows.indexOf(anchor as HTMLElement)
+      pointerOrigin.current = null
+      setRestingStory(undefined)
       const next =
         index < 0
           ? Math.max(
@@ -667,6 +682,8 @@ function Filters({
                   {dayBreak && <div className="date-break">{dateLabel(stamp, true)}</div>}
                   <article
                     data-story={s.id}
+                    data-reader-return={restingStory === s.id || undefined}
+                    onPointerMove={restingStory === s.id ? () => setRestingStory(undefined) : undefined}
                     data-source={s.source}
                     className={cx('story', !!s.readAt && 'seen', timeline && 'timeline-story')}
                   >
@@ -679,7 +696,7 @@ function Filters({
                             : '收录'}
                       </time>
                     )}
-                    <button className="story-body" onClick={() => read(s, selected)}>
+                    <button className="story-body" onClick={(event) => openStory(event, s)}>
                       <div className="story-inner">
                         <div className="story-meta">
                           <Info s={s} />
