@@ -56,17 +56,17 @@ git push origin refs/tags/v3.1.1
 
 1. 打开仓库的 **Releases**，选择 **Draft a new release**，选中已推送的 `v3.1.1` 标签。
 2. 标题可用「巡星 Starwatch v3.1.1 · Windows x64 便携版」。从[更新记录](../CHANGELOG.md)取对应版本说明，注明需要 WebView2。
-3. 将 `release` 目录里的 EXE 和同名 `.sha256` 拖到附件区。等待两个文件上传结束，复核文件名、标签和可见性，再点 **Publish release**。
+3. 将 `release` 里的两个文件复制到临时目录，把副本分别改名为 `Starwatch.exe` 和 `Starwatch.sha256`。校验文件中的文件名也改为 `Starwatch.exe`，保留原哈希。把两个副本拖到附件区，复核文件名、标签和可见性，再点 **Publish release**。
 4. 打开已发布版本，确认 **Assets** 里有这两个文件。GitHub 另外提供的 `Source code` 压缩包只包含标签对应的源码。参见[管理 GitHub 发行版](https://docs.github.com/zh/repositories/releasing-projects-on-github/managing-releases-in-a-repository)。
 
 ## 在另一台电脑上运行
 
-1. 登录有权查看仓库的账号，进入 **Releases → 对应版本 → Assets**，下载 `巡星Starwatch.exe`。如果列表里只有源代码，先检查发布者是否添加并发布了附件。
-2. 如需校验，下载同名 `.sha256` 到相同目录，[GitHub 可能调整附件文件名](https://docs.github.com/en/rest/releases/assets#upload-a-release-asset)。若文件名有变化，按实际文件名修改下方路径。在该目录打开 PowerShell，运行下面的命令。返回 `True` 表示两者一致。若为 `False`，先确认版本和文件来源，暂缓运行。
+1. 登录有权查看仓库的账号，进入 **Releases → 对应版本 → Assets**，下载 `Starwatch.exe`。如果列表里只有源代码，先检查发布者是否添加并发布了附件。
+2. 如需校验，下载 `Starwatch.sha256` 到相同目录。[GitHub 可能调整附件文件名](https://docs.github.com/en/rest/releases/assets#upload-a-release-asset)。若文件名有变化，按实际文件名修改下方路径。在该目录打开 PowerShell，运行下面的命令。返回 `True` 表示两者一致。若为 `False`，先确认版本和文件来源，暂缓运行。
 
 ```powershell
-$actual = (Get-FileHash -LiteralPath '.\巡星Starwatch.exe' -Algorithm SHA256).Hash
-$expected = ((Get-Content -LiteralPath '.\巡星Starwatch.sha256' -First 1) -split '\s+')[0]
+$actual = (Get-FileHash -LiteralPath '.\Starwatch.exe' -Algorithm SHA256).Hash
+$expected = ((Get-Content -LiteralPath '.\Starwatch.sha256' -First 1) -split '\s+')[0]
 $actual -eq $expected
 ```
 

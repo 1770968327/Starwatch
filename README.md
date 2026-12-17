@@ -12,7 +12,7 @@ v3.1.1 便携版约 95 MiB，完整内置离线翻译模型和中英文字体。
 
 ## 下载与运行
 
-1. 在仓库首页打开 **Releases**，选择需要的版本，展开 **Assets**，下载 `巡星Starwatch.exe`。同名 `.sha256` 用于核对文件。GitHub 自动生成的 `Source code (zip)` 只包含源码。
+1. 登录有访问权限的 GitHub 账号，打开[最新发行版](https://github.com/1770968327/Starwatch/releases/latest)，从 **Assets** 下载 `Starwatch.exe`。可同时下载 `Starwatch.sha256` 核对文件。GitHub 自动生成的 `Source code (zip)` 只包含源码。
 2. 把 EXE 放在固定文件夹，双击启动。**便携版免安装**，阅读和离线翻译无需 Node.js、Rust、模型密钥或单独下载模型。如果电脑缺少 WebView2，请安装 [Microsoft WebView2 运行时](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)。
 3. 打开「X 关注」管理账号，在「我的关注」添加关键词。需要手机提醒时，到「推送设置」配置企业微信群机器人或 Server 酱，先发送测试消息。
 

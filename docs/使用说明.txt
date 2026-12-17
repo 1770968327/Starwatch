@@ -1,6 +1,6 @@
 巡星 Starwatch  |  3.1.1  |  Windows 10 / 11 x64 桌面阅读器
 
-双击「巡星Starwatch.exe」即可启动，无需安装软件或登录。电脑需有 Microsoft Edge WebView2 运行时，阅读和离线翻译无需安装 Node.js。联网后自动读取公开新闻，离线时可以阅读已缓存的内容。
+双击从 GitHub 下载的「Starwatch.exe」或本地构建的「巡星Starwatch.exe」即可启动，无需安装软件或登录。电脑需有 Microsoft Edge WebView2 运行时，阅读和离线翻译无需安装 Node.js。联网后自动读取公开新闻，离线时可以阅读已缓存的内容。
 
 从 1.x 或 2.x 升级
 · 按 Ctrl + Q 退出旧版，打开新版。首次启动将旧库复制到 %APPDATA%\Starwatch 并校验，原库仍保留在 %APPDATA%\TideAiNews。以后两边的数据独立，避免同时开推送。
