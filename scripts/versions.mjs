@@ -28,12 +28,11 @@ export function localFolder(...parts) {
   return parent
 }
 const stored = (v) => file(privateFolder, '程序', v)
-const legacy = (v) => file('.cache', 'prior-' + v.slice(1))
 function source(v) {
   if (!versionPattern.test(v)) throw Error('请使用 v1.6.0 这样的版本号。')
-  const { appName } = portable(v)
-  if (fs.existsSync(path.join(stored(v), appName))) return stored(v)
-  return v === version() ? currentDir : legacy(v)
+  const archive = stored(v)
+  if (v === version() && !fs.existsSync(path.join(archive, portable(v).appName))) return currentDir
+  return archive
 }
 function manifest(dir, v) {
   const { appName, checksum } = portable(v)
@@ -93,21 +92,18 @@ export async function archiveApp(v = version()) {
   console.log('版本与 SHA-256 校验通过。文件位于 ' + path.relative(root, saved.exe))
   return saved
 }
-function candidates(base, prefix) {
-  const dir = file(base)
+function archivedVersions() {
+  const dir = file(privateFolder, '程序')
   if (!fs.existsSync(dir) || fs.lstatSync(dir).isSymbolicLink()) return []
   return fs
     .readdirSync(dir, { withFileTypes: true })
-    .filter((x) => x.isDirectory() && x.name.startsWith(prefix))
-    .map((x) => (prefix ? 'v' + x.name.slice(prefix.length) : x.name))
+    .filter((x) => x.isDirectory())
+    .map((x) => x.name)
     .filter((v) => versionPattern.test(v))
 }
 export async function listApps(verify = false) {
   const { appName } = portable(version())
-  const names = new Set([
-    ...candidates(path.join(privateFolder, '程序'), ''),
-    ...candidates('.cache', 'prior-')
-  ])
+  const names = new Set(archivedVersions())
   if (fs.existsSync(path.join(currentDir, appName))) names.add(version())
   if (!names.size) {
     console.log('本机没有可用 EXE。源码克隆不会带入便携程序。')
@@ -117,7 +113,7 @@ export async function listApps(verify = false) {
   console.log('\nWindows 便携程序 · 本机记录')
   for (const v of [...names].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))) {
     const dir = source(v)
-    const label = dir === currentDir ? '当前版' : dir === stored(v) ? '本地版本' : '旧版备份'
+    const label = dir === currentDir ? '当前版' : '本地版本'
     try {
       ensureRegular(root, path.join(dir, portable(v).appName))
       const hash = verify ? (await verifyApp(v, dir)).hash : manifest(dir, v)

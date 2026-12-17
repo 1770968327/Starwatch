@@ -70,6 +70,14 @@ test('Windows 版本管理菜单与备份恢复', async (t) => {
     git('tag', '-a', sample, '-m', '已有版本')
     assert.match(menu('1', '3'), /源码标签\s+v1\.6\.0/)
   })
+  await t.test('旧构建缓存不会被识别为程序归档', () => {
+    const cache = path.join(src, '.cache', 'prior-1.2.3')
+    fs.mkdirSync(cache, { recursive: true })
+    fs.writeFileSync(path.join(cache, '知潮AI.exe'), 'stale')
+    const status = repo(['verify'])
+    assert.match(status, /本机没有可用 EXE/)
+    assert.doesNotMatch(status, /v1\.2\.3/)
+  })
   await t.test('取消保存不会暂存工作区，未提交时不创建误导性历史备份', () => {
     write('README.md', '新的内容\n')
     assert.match(menu('2', '测试取消', 'N'), /已取消/)

@@ -24,7 +24,6 @@ const approvedRoots = new Set([
   'package.json',
   'package-lock.json',
   'tsconfig.json',
-  'electron-builder.yml',
   'Cargo.toml',
   'Cargo.lock',
   'engine/Cargo.toml',
@@ -34,11 +33,17 @@ const approvedRoots = new Set([
   'README.md',
   'CHANGELOG.md',
   'docs/使用说明.txt',
-  // Keep the old names for auditing earlier tags.
+  '版本管理.cmd'
+])
+// Retired paths may occur in older commits. Their contents still get the full scan.
+const historicalFiles = new Set([
   'PRIVACY.md',
   '使用说明.txt',
   '版本管理教程.md',
-  '版本管理.cmd'
+  'electron-builder.yml',
+  'scripts/shortcut.cjs',
+  'src/main/local-process.ts',
+  'src/main/local-worker.ts'
 ])
 const imageIndex = 'docs/reviewed-images.json'
 const paths = [
@@ -46,9 +51,9 @@ const paths = [
   /^engine\/(?:src|tests|examples)\/[\w-]+\.rs$/,
   /^src-tauri\/src\/[\w-]+\.rs$/,
   /^\.githooks\/(?:pre-commit|commit-msg|pre-push)$/,
-  /^src\/(?:main|domain|ui|shared|rules)\/(?:[\w-]+\/)*[\w.-]+\.(?:ts|tsx|css)$/,
+  /^src\/(?:domain|ui|shared|rules)\/(?:[\w-]+\/)*[\w.-]+\.(?:ts|tsx|css)$/,
   /^src\/ui\/index\.html$/,
-  /^src\/(?:main|domain)\/(?:github-picks|project-seed|discovery-seed|potential-seed)\.json$/,
+  /^src\/domain\/(?:github-picks|project-seed|discovery-seed|potential-seed)\.json$/,
   /^scripts\/(?:[\w-]+\/)*[\w.-]+\.(?:cjs|mjs)$/,
   /^assets\/(?:mark\.svg|starwatch\.png|orbit\.png|blue\.png|gold\.png|wave\.png|生成记录\.md|project-notes\.json|seed\.json|translation-model\/hashes\.json)$/,
   /^assets\/legal\/[\w.-]+\.txt$/,
@@ -118,28 +123,26 @@ function inspectText(text, label, name = '') {
       fail(label + ' 第 ' + (1 + (text.slice(0, hit.index).match(/\n/g)?.length || 0)) + ' 行 · ' + kind)
   }
 }
-function approved(name) {
+function approved(name, historical) {
   if (name.includes('..') || name.includes('\ufffd') || /[\x00-\x1f\x7f]/.test(name) || reason(name))
     return false
+  if (historicalFiles.has(name)) return historical
+  if (historical) {
+    if (name.startsWith('src/main/')) name = 'src/domain/' + name.slice('src/main/'.length)
+  }
   return (
     approvedRoots.has(name) ||
     (paths.some((p) => p.test(name)) &&
       (!confidentialName.test(name) ||
-        [
-          'scripts/git-local.mjs',
-          'src/domain/local-language.ts',
-          'src/main/local-language.ts',
-          'src/main/local-process.ts',
-          'src/main/local-worker.ts'
-        ].includes(name)))
+        ['scripts/git-local.mjs', 'src/domain/local-language.ts'].includes(name)))
   )
 }
 function location(label, name) {
   if (reason(name) || /[\x00-\x1f\x7f]/.test(name)) return label + ' · 路径已隐藏'
   return label + ' · ' + name.slice(0, 125)
 }
-function validateFile(name, mode, label) {
-  if (!approved(name)) {
+function validateFile(name, mode, label, historical) {
+  if (!approved(name, historical)) {
     fail(location(label, name) + ' · 未列入源码清单或文件名敏感')
     return false
   }
@@ -171,7 +174,8 @@ function batch(ids) {
   }
   return bodies
 }
-function auditTree(entries, label, local = false) {
+function auditTree(entries, label, scope = 'index') {
+  const local = scope === 'worktree'
   if (entries.length) {
     for (const p of [
       '.gitignore',
@@ -186,7 +190,7 @@ function auditTree(entries, label, local = false) {
   let manifest = {}
   const todo = []
   for (const e of entries) {
-    if (!validateFile(e.name, e.mode, label)) continue
+    if (!validateFile(e.name, e.mode, label, scope === 'history')) continue
     if (e.name.endsWith('.png')) images.push(e)
     if (local || e.name === imageIndex || !seen.has(e.name + '\0' + e.id)) todo.push(e)
   }
@@ -259,7 +263,7 @@ function worktree() {
   const entries = names
     .filter((name) => fs.existsSync(file(name)))
     .map((name) => ({ name, id: 'local/' + name, mode: name.startsWith('.githooks/') ? '100755' : '100644' }))
-  auditTree(entries, '工作目录', true)
+  auditTree(entries, '工作目录', 'worktree')
   return entries.length
 }
 
@@ -339,7 +343,7 @@ function history(push) {
       const [mode, , oid] = x.slice(0, i).split(' ')
       return { name: x.slice(i + 1), mode, id: oid }
     })
-    auditTree(files, where)
+    auditTree(files, where, 'history')
   }
   return ids.length
 }

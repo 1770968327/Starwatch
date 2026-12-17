@@ -140,8 +140,23 @@ test('Windows Git 版本保护，在临时仓库中离线验证', async (t) => {
     run('git', ['commit', '-m', 'check index'], { fail: true, hidden: synthetic.at(-1) })
     git('add', '--', 'README.md')
   })
+  await t.test('已退役的桌面入口和打包配置不能重新混入当前源码', () => {
+    for (const f of [
+      'src/main/main.ts',
+      'src/main/preload.ts',
+      'scripts/shortcut.cjs',
+      'electron-builder.yml'
+    ]) {
+      write(f, 'retired')
+      git('add', '-f', '--', f)
+      const report = run(process.execPath, ['scripts/privacy.mjs', '--staged'], { fail: true })
+      assert.match(report, /未列入源码清单/)
+      git('restore', '--staged', '--', f)
+      fs.unlinkSync(path.join(dir, f))
+    }
+  })
   await t.test('未审核截图与伪装成文本的二进制文件会被阻止', () => {
-    for (const f of ['docs/images/overview.png', 'src/main/test.ts']) {
+    for (const f of ['docs/images/overview.png', 'src/domain/test.ts']) {
       write(f, Buffer.from([137, 80, 78, 71, 0, 0]))
       git('add', f)
       run('git', ['commit', '-m', 'bad image'], { fail: true })

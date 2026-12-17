@@ -53,7 +53,7 @@ const allowedEnvironment =
   /^(?:APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES(?:\(X86\))?|PROGRAMW6432|HOME|HOMEDRIVE|HOMEPATH|USERPROFILE|USERNAME|USERDOMAIN|SYSTEMDRIVE|SYSTEMROOT|WINDIR|PATH|PATHEXT|COMSPEC|TMP|TEMP|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|LANG|LC_ALL|CODEX_HOME|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_FILE|SSL_CERT_DIR)$/i
 function cliEnv() {
   // Login stays inside Codex. In particular, do not forward API secrets,
-  // Electron launch flags or parent session/thread identifiers.
+  // desktop launch flags or parent session/thread identifiers.
   return Object.fromEntries(
     Object.entries(process.env).filter(([key, v]) => v && allowedEnvironment.test(key))
   )
