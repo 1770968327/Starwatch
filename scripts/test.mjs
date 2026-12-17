@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { bundled } from './lib.mjs'
 const {
@@ -70,27 +69,25 @@ const {
   runCodex,
   codexPing,
   quietAt,
-  isReaderDocument,
   publicError
 } = await bundled(
   [
-    'main/github',
-    'main/service',
-    'main/store',
-    'main/document',
-    'main/article',
-    'main/twitter',
-    'main/parse',
-    'main/sources',
-    'main/http',
-    'main/delivery',
-    'main/language',
-    'main/local-language',
-    'main/codex',
-    'main/fulltext',
-    'main/prose',
-    'main/ranking',
-    'main/projects',
+    'domain/github',
+    'domain/service',
+    'domain/store',
+    'domain/article',
+    'domain/twitter',
+    'domain/parse',
+    'domain/sources',
+    'rules/http',
+    'domain/delivery',
+    'domain/language',
+    'domain/local-language',
+    'domain/codex',
+    'domain/fulltext',
+    'domain/prose',
+    'domain/ranking',
+    'domain/projects',
     'shared/projects',
     'shared/overview',
     'shared/official',
@@ -136,31 +133,6 @@ const vault = {
 function store() {
   return new NewsStore(':memory:', vault)
 }
-test('Windows portable path accepts Chromium and Node encodings of the same file and rejects unrelated URLs', () => {
-  const expected = path.resolve('Users', 'READER~1', 'Test file 中文', 'app.asar', 'out', 'ui', 'index.html')
-  const url = pathToFileURL(expected).href
-  const encoded = url.replace('~', '%7E')
-  const original = encoded.replace('%7E', '~')
-  assert.equal(isReaderDocument(original, expected), true)
-  assert.equal(isReaderDocument(encoded, expected), true)
-  assert.equal(isReaderDocument(encoded.replace('%7E', '%7e'), expected), true)
-  for (const invalid of [
-    original + '?page=other',
-    original + '#frame',
-    original + 'x',
-    original.replace('~1', '~2'),
-    encoded.replace('%7E', '%257E'),
-    original.replace('index.html', 'other.html'),
-    original.replace('file:///', 'file://unrelated.example.org/'),
-    original.replace('file:///', 'https://example.org/'),
-    original.replace('index.html', 'ui%2Findex.html'),
-    'about:blank',
-    'data:text/html,hi',
-    'bad URL'
-  ]) {
-    assert.equal(isReaderDocument(invalid, expected), false, invalid)
-  }
-})
 test('eight simulated days across two Sundays preserve caps and single delivery through restarts', async () => {
   const db = store()
   db.configure({

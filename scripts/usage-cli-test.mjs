@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { bundled } from './lib.mjs'
 const { findCodex, runCodex, CodexCli, NewsStore, NewsService, CREDIT_SCALE } = await bundled(
-  ['main/codex', 'main/service', 'main/store', 'shared/usage']
+  ['domain/codex', 'domain/service', 'domain/store', 'shared/usage']
     .map((f) => "export * from './src/" + f + "'")
     .join(';'),
   'qa-usage-cli'

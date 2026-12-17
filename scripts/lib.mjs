@@ -12,7 +12,19 @@ export async function bundled(entry, tag = 'lab') {
     bundle: true,
     format: 'cjs',
     outfile,
-    external: ['electron']
+    plugins: [
+      {
+        name: 'node-test-host',
+        setup(ctx) {
+          ctx.onResolve({ filter: /\/rules\/(http|cli-host|database|crypto)$/ }, ({ path: spec }) => {
+            const name = path.basename(spec)
+            return name === 'crypto'
+              ? { path: 'node:crypto', external: true }
+              : { path: path.resolve('scripts/support', name + '.ts') }
+          })
+        }
+      }
+    ]
   })
   return (await import(pathToFileURL(path.resolve(outfile)))).default
 }

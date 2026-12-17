@@ -324,10 +324,10 @@ async function menu() {
             await backup()
             break
           case '5':
-            exportZip((await ask('源码标签，如 v2.0.0，回车导出最近一次提交  ')) || 'HEAD')
+            exportZip((await ask('源码标签，如 v3.0.0，回车导出最近一次提交  ')) || 'HEAD')
             break
           case '6':
-            await archiveApp((await ask('程序版本，如 v2.0.0，回车使用 ' + version() + '  ')) || version())
+            await archiveApp((await ask('程序版本，如 v3.0.0，回车使用 ' + version() + '  ')) || version())
             break
           case '7':
             guide()

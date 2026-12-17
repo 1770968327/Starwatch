@@ -1,0 +1,27 @@
+[package]
+name = "starwatch-engine"
+version = "3.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+rquickjs = "0.11"
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls","gzip","brotli","deflate","stream"] }
+tokio = { version = "1", features = ["rt-multi-thread","process","time","io-util","sync","net","macros"] }
+sha2 = "0.10"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+url = "2"
+encoding_rs = "0.8"
+httpdate = "1"
+unicode-segmentation = "1"
+image = { version = "0.25", default-features=false, features=["jpeg","webp","gif","png"] }
+tempfile = "3"
+windows-sys = { version = "0.61", features=["Win32_Foundation","Win32_Security_Cryptography","Win32_System_Memory","Win32_Security","Win32_System_JobObjects","Win32_System_Threading"] }
+ort = {version = "=2.0.0-rc.10", default-features=false, features=["std","load-dynamic","ndarray"]}
+tokenizers = { version="0.22", default-features=false, features=["fancy-regex"] }
+zstd = "0.13"

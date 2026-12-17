@@ -25,6 +25,12 @@ const approvedRoots = new Set([
   'package-lock.json',
   'tsconfig.json',
   'electron-builder.yml',
+  'Cargo.toml',
+  'Cargo.lock',
+  'engine/Cargo.toml',
+  'src-tauri/Cargo.toml',
+  'src-tauri/tauri.conf.json',
+  'src-tauri/build.rs',
   'README.md',
   'CHANGELOG.md',
   'PRIVACY.md',
@@ -34,10 +40,13 @@ const approvedRoots = new Set([
 ])
 const imageIndex = 'docs/reviewed-images.json'
 const paths = [
+  /^scripts\/support\/(?:database|http|cli-host)\.ts$/,
+  /^engine\/(?:src|tests|examples)\/[\w-]+\.rs$/,
+  /^src-tauri\/src\/[\w-]+\.rs$/,
   /^\.githooks\/(?:pre-commit|commit-msg|pre-push)$/,
-  /^src\/(?:main|ui|shared)\/(?:[\w-]+\/)*[\w.-]+\.(?:ts|tsx|css)$/,
+  /^src\/(?:main|domain|ui|shared|rules)\/(?:[\w-]+\/)*[\w.-]+\.(?:ts|tsx|css)$/,
   /^src\/ui\/index\.html$/,
-  /^src\/main\/(?:github-picks|project-seed|discovery-seed|potential-seed)\.json$/,
+  /^src\/(?:main|domain)\/(?:github-picks|project-seed|discovery-seed|potential-seed)\.json$/,
   /^scripts\/(?:[\w-]+\/)*[\w.-]+\.(?:cjs|mjs)$/,
   /^assets\/(?:mark\.svg|starwatch\.png|orbit\.png|blue\.png|gold\.png|wave\.png|生成记录\.md|project-notes\.json|seed\.json|translation-model\/hashes\.json)$/,
   /^assets\/legal\/[\w.-]+\.txt$/,
@@ -116,6 +125,7 @@ function approved(name) {
       (!confidentialName.test(name) ||
         [
           'scripts/git-local.mjs',
+          'src/domain/local-language.ts',
           'src/main/local-language.ts',
           'src/main/local-process.ts',
           'src/main/local-worker.ts'

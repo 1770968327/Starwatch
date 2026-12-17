@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { bundled } from './lib.mjs'
 
 const { request, twitterPosts, twitterFeed } = await bundled(
-  "export * from './src/main/twitter'; export * from './src/main/http';",
+  "export * from './src/domain/twitter'; export * from './src/rules/http';",
   'twitter'
 )
 const source = {

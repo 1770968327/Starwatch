@@ -255,9 +255,7 @@ export function WindowControls() {
         <button
           aria-label="关闭窗口"
           title={data.prefs.tray ? '关闭到系统托盘' : '退出程序'}
-          onClick={() =>
-            data.prefs.tray ? void control('close').catch(() => window.close()) : window.close()
-          }
+          onClick={() => void control(data.prefs.tray ? 'hide' : 'quit').catch(() => window.close())}
         >
           <X size={17} />
         </button>

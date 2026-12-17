@@ -2,7 +2,7 @@
 
 一款面向个人的 Windows AI 行业阅读器。早上看一份简报，白天接收关注账号的更新，遇到英文长文可以在应用内逐段读中文。开发时还能按用途查找 GitHub 项目。
 
-**v2.0.0** · Windows 10 / 11 x64 · 中文界面 · 便携版 · 支持离线英译中
+**v3.0.0** · Tauri 2 + Rust · Windows 10 / 11 x64 · 中文界面 · 便携版 · 支持离线英译中
 
 [使用说明](使用说明.txt) · [版本管理教程](版本管理教程.md) · [更新记录](CHANGELOG.md) · [隐私保护](PRIVACY.md) · [开发与测试](docs/开发指南.md)
 
@@ -10,9 +10,9 @@
 
 ## 第一次打开
 
-**从知潮 AI 升级**　先用 `Ctrl + Q` 完全退出旧版，再打开「巡星 Starwatch」。新版继续使用原来的本机数据目录。旧快捷方式仍会启动旧版。如果此前启用了登录启动，请在新版中把对应开关关闭再开启，更新 EXE 的路径。
+**从 1.x 或 2.x 升级**　先按 Ctrl + Q 退出原程序。首次运行 3.0 会用 SQLite 备份接口复制旧库，校验通过后再启用。此后新旧版使用各自的数据目录，避免同时开启两套推送。换电脑或缺少旧版密钥迁移文件时，请在设置中重新填写显示为失效的凭据。
 
-1. **已有便携版**　双击 `巡星Starwatch.exe`，等待程序展开。首次使用无需安装 Node.js、Git 或配置模型密钥。只有源码时，请先按下方步骤构建。
+1. **已有便携版**　双击 `巡星Starwatch.exe`。使用 Windows 的 WebView2 运行时，无需安装 Node.js、Git 或配置模型密钥。只有源码时，请先按下方步骤构建。
 2. **调整内容**　进入「X 关注」管理账号，或到「我的关注」添加关键词。按 `Ctrl + K` 搜索，点开新闻后按 `Esc` 返回。
 3. **阅读中文**　打开英文报道，点「离线全文」或选用已配置的在线模型翻译。可切换中文、原文和双语对照，保留目录、表格与代码。
 4. **开启提醒**　在「推送设置」选择桌面、企业微信群机器人或 Server酱。手机通道默认关闭，建议先发测试。双下箭头可收起至托盘，`Ctrl + Q` 完全退出。
@@ -74,7 +74,7 @@
 
 ## 从源码构建 Windows 便携版
 
-在 Windows x64 上准备 **Node.js 24、npm、Git for Windows**。在已克隆的仓库根目录打开 PowerShell，先检查仓库内的脚本和钩子，再依次运行。首次安装依赖、下载模型和字体和打包工具需要联网。
+在 Windows x64 上准备 **Node.js 24、npm、Git for Windows、Rust stable MSVC、Visual Studio C++ 桌面生成工具、Windows SDK 和 WebView2**。在已克隆的仓库根目录打开 PowerShell，先检查仓库内的脚本和钩子，再依次运行。首次安装依赖、下载模型和字体和打包工具需要联网。
 
 ```powershell
 npm.cmd run repo:setup
@@ -82,7 +82,9 @@ npm.cmd ci
 npm.cmd run model:prepare
 npm.cmd run fonts:prepare
 npm.cmd run check
+npm.cmd run test:engine
 npm.cmd run pack
+npm.cmd run test:ui
 ```
 
 构建结果在 `release\巡星Starwatch.exe`。`pack` 包含类型检查和构建，并关闭自动发布。只想开发调试时，在模型和字体就绪后运行 `npm.cmd start`。
@@ -95,10 +97,12 @@ npm.cmd run pack
 
 双击 `版本管理.cmd` 可查看改动、保存本地进度、检查隐私、备份 Git 历史或单独取出旧版。菜单不上传代码。版本管理工具需要 Git 和 Node.js，日常看新闻无需安装它们。
 
-程序在 `%APPDATA%\TideAiNews` 保存个人数据。源码仓库排除个人数据库、凭据、使用明细、原始截图、打包产物及模型权重。Codex CLI 调用在线模型，在线翻译和推送会向相应服务发送必要内容。详见[隐私保护与数据去向](PRIVACY.md)。
+程序在 `%APPDATA%\Starwatch` 保存个人数据。源码仓库排除个人数据库、凭据、使用明细、原始截图、打包产物及模型权重。Codex CLI 调用在线模型，在线翻译和推送会向相应服务发送必要内容。详见[隐私保护与数据去向](PRIVACY.md)。
 
 ## 技术与许可
 
-桌面端使用 [Electron](https://github.com/electron/electron)、[React](https://github.com/facebook/react)、[shadcn/ui](https://github.com/shadcn-ui/ui)、[Tailwind CSS 4](https://github.com/tailwindlabs/tailwindcss)、[Motion](https://github.com/motiondivision/motion) 和 [Lucide](https://github.com/lucide-icons/lucide)。离线翻译使用 [OPUS-MT 英译中模型](https://huggingface.co/Xenova/opus-mt-en-zh)。另见[封面生成记录](assets/生成记录.md)。
+桌面端使用 [Tauri 2](https://tauri.app/)、Rust、WebView2、[React](https://github.com/facebook/react)、[shadcn/ui](https://github.com/shadcn-ui/ui)、[Tailwind CSS 4](https://github.com/tailwindlabs/tailwindcss)、[Motion](https://github.com/motiondivision/motion) 和 [Lucide](https://github.com/lucide-icons/lucide)。离线翻译使用 [OPUS-MT 英译中模型](https://huggingface.co/Xenova/opus-mt-en-zh)。另见[封面生成记录](assets/生成记录.md)。
+
+Rust 引擎在 engine 目录独立编译，通过命令接口连接桌面端。SQLite、网络、调度、系统密钥、Codex 进程和离线翻译由 Rust 负责。原有的排行、过滤、正文提取和推送规则保留为 TypeScript，在引擎私有的 QuickJS 环境里运行。React 界面继续使用原有组件、字体和动效。正式程序无 Node.js 后台进程。
 
 项目当前为 `UNLICENSED`，尚未授予公开开源许可。第三方软件、模型和媒体内容按各自条款使用。软件内「设置 → 关于」可查看随包提供的第三方许可。

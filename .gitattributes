@@ -3,6 +3,6 @@
 *.png binary
 .githooks/* text eol=lf
 package-lock.json text eol=lf
-src/main/*seed.json text eol=lf linguist-generated
+src/domain/*seed.json text eol=lf linguist-generated
 assets/seed.json text eol=lf linguist-generated
 assets/legal/*.txt -text -whitespace

@@ -1,21 +1,17 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import { session, profile } from './webview-test.mjs'
 import path from 'node:path'
 import fs from 'node:fs'
-import { _electron as electron } from 'playwright-core'
 import { bundled } from './lib.mjs'
 
 const { NewsStore, defaults, parseFeed, builtins, fontDefaults } = await bundled(
-  ['main/store', 'main/parse', 'main/sources', 'shared/model', 'shared/typography']
+  ['domain/store', 'domain/parse', 'domain/sources', 'shared/model', 'shared/typography']
     .map((m) => "export * from './src/" + m + "'")
     .join(';'),
   'test-fonts'
 )
-const archive = process.argv.includes('--archive')
-const dir = path.resolve('.cache/starwatch-' + (archive ? 'archive' : 'dev'))
+const dir = path.resolve('.cache/native-tests')
 fs.mkdirSync(dir, { recursive: true })
-const cwd = fs.mkdtempSync(path.join(dir, 'run-'))
-const profile = path.join(cwd, '.cache/qa-profile')
 fs.mkdirSync(profile, { recursive: true })
 const db = new NewsStore(path.join(profile, 'news.sqlite'), { encrypt: () => '', decrypt: () => '' })
 db.set('prefs', {
@@ -49,30 +45,13 @@ const news = [
 })
 db.ingest(news)
 db.close()
-const { ELECTRON_RUN_AS_NODE, ...env } = process.env
-const entry = path.resolve(archive ? 'release/win-unpacked/resources/app.asar' : '.')
 const errors = []
 let app, page, cdp
 async function start() {
-  app = await electron.launch({
-    executablePath: createRequire(import.meta.url)('electron'),
-    args: [entry, '--tide-qa', '--tray'],
-    cwd,
-    env,
-    timeout: 20000
-  })
-  page = await app.firstWindow({ timeout: 18000 })
-  page.setDefaultTimeout(7000)
+  const loaded = await session([])
+  app = { close: loaded.stop }
+  page = loaded.page
   page.on('pageerror', (e) => errors.push(e.message))
-  const actual = await app.evaluate(({ app, BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows()[0]
-    w.webContents.setBackgroundThrottling(false)
-    w.setPosition(-6000, 0)
-    w.setSkipTaskbar(true)
-    w.showInactive()
-    return [app.getPath('userData'), app.getAppPath()]
-  })
-  assert.deepEqual(actual, [profile, entry])
   cdp = await page.context().newCDPSession(page)
   await cdp.send('DOM.enable')
   await cdp.send('CSS.enable')
@@ -90,14 +69,12 @@ async function faces(selector) {
   return fonts.filter((f) => f.glyphCount > 0)
 }
 async function size(w, h) {
-  await app.evaluate(
-    ({ BrowserWindow }, [w, h]) => {
-      const win = BrowserWindow.getAllWindows()[0]
-      win.setSize(w, h)
-      win.setPosition(-6000, 0)
-    },
-    [w, h]
-  )
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: w,
+    height: h,
+    deviceScaleFactor: 1,
+    mobile: false
+  })
   await page.waitForTimeout(300)
 }
 async function shot(name) {

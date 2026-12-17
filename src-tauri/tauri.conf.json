@@ -1,0 +1,32 @@
+{
+  "productName": "巡星 Starwatch",
+  "version": "3.0.0",
+  "identifier": "cn.tidenews.reader",
+  "build": {
+    "frontendDist": "../out/native-ui"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "reader",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "core:event:allow-listen",
+            "core:event:allow-unlisten"
+          ]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "../out/native-ui/app.ico",
+      "../out/native-ui/logo.png"
+    ]
+  }
+}

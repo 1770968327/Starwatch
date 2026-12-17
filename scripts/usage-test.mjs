@@ -22,7 +22,7 @@ const {
   unknownCount,
   RATE_DATE
 } = await bundled(
-  ['main/store', 'main/service', 'main/usage', 'main/codex', 'shared/model', 'shared/usage']
+  ['domain/store', 'domain/service', 'domain/usage', 'domain/codex', 'shared/model', 'shared/usage']
     .map((f) => "export * from './src/" + f + "'")
     .join(';'),
   'usage-qa'

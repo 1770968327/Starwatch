@@ -1,0 +1,26 @@
+[package]
+name = "starwatch"
+version = "3.0.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = {version="2", features=[]}
+
+[dependencies]
+starwatch-engine = { path = "../engine" }
+tauri = {version = "2", features=["tray-icon","image-png"]}
+tauri-plugin-single-instance="2"
+tauri-winrt-notification="0.7"
+rfd = "0.15"
+serde_json="1"
+winreg="0.55"
+open = "5"
+dirs="6"
+url = "2"
+anyhow="1"
+windows-sys = {version = "0.61", features = ["Win32_UI_WindowsAndMessaging","Win32_Foundation","Win32_Graphics_Gdi","Win32_System_Threading"]}
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

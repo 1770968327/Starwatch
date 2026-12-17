@@ -1,19 +1,24 @@
-import { _electron as electron } from 'playwright-core'
+import { session, profile, resize } from './webview-test.mjs'
 import path from 'node:path'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 import { bundled } from './lib.mjs'
 const { NewsStore, defaults, planBody, fetchArticle, request, builtins, parseFeed } = await bundled(
-  ['main/store', 'shared/model', 'main/prose', 'main/article', 'main/http', 'main/sources', 'main/parse']
+  [
+    'domain/store',
+    'shared/model',
+    'domain/prose',
+    'domain/article',
+    'rules/http',
+    'domain/sources',
+    'domain/parse'
+  ]
     .map((s) => "export * from './src/" + s + "'")
     .join(';'),
   'long-form-test'
 )
 const dir = path.resolve('.cache/full-text-qa')
 fs.mkdirSync(dir, { recursive: true })
-const cwd = fs.mkdtempSync(path.join(dir, 'run-'))
-const profile = path.resolve(cwd, '.cache/qa-profile')
 fs.mkdirSync(profile, { recursive: true })
 const file = path.join(profile, 'news.sqlite')
 const vault = { encrypt: () => '', decrypt: () => '' }
@@ -55,13 +60,10 @@ console.log(
   'targets'
 )
 assert.ok(code && tables.length >= 10)
-// Optional review profile mirrors a chosen CLI, without submitting anything to that service.
-const model = process.argv.find((a) => a.startsWith('--model='))?.slice(8)
 db.set('prefs', {
   ...defaults,
   interval: 0,
-  aiProvider: model ? 'codex' : 'local',
-  codexModel: model || '',
+  aiProvider: 'local',
   codexAutoTranslate: false,
   morning: false,
   weekly: false,
@@ -72,30 +74,9 @@ db.ingest([story])
 db.mark([story.id], 'savedAt', true)
 db.setArticle(story.id, doc)
 db.close()
-const archive = process.argv.includes('--archive')
-const require = createRequire(import.meta.url)
-const { ELECTRON_RUN_AS_NODE, ...env } = process.env
 async function launch() {
-  const app = await electron.launch({
-    executablePath: require('electron'),
-    args: [path.resolve(archive ? 'release/win-unpacked/resources/app.asar' : '.'), '--tide-qa', '--tray'],
-    cwd,
-    env,
-    timeout: 20000
-  })
-  const page = await app.firstWindow({ timeout: 14000 })
-  app.process().on('exit', (code, signal) => console.log('Test process exit', code, signal))
-  page.on('crash', () => console.log('Window crash'))
-  const profileName = await app.evaluate(({ BrowserWindow, app }) => {
-    const w = BrowserWindow.getAllWindows()[0]
-    w.webContents.setBackgroundThrottling(false)
-    w.setSize(1392, 890)
-    w.setPosition(-6000, 0)
-    w.setSkipTaskbar(true)
-    w.showInactive()
-    return app.getPath('userData')
-  })
-  assert.equal(profileName, profile)
+  const { page, stop } = await session([])
+  const app = { close: stop }
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(13500)
@@ -126,9 +107,8 @@ try {
   const { page, click, shot, open, errors, read } = ui
   await open()
   assert.equal(await page.locator('.reader h2').innerText(), title)
-  if (model) await ui.button('用 Codex 翻译全文').waitFor()
   await shot('original')
-  await click(model ? '离线全文' : '翻译全文')
+  await click('翻译全文')
   await page.waitForFunction(
     () => parseInt(document.querySelector('.full-status small')?.textContent) > 8,
     undefined,
@@ -239,7 +219,7 @@ try {
   await page.locator('.full-status').waitFor()
   assert.equal((await read()).full.done, total)
   assert.equal(await page.locator('.reader h2').innerText(), result.full.title)
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(940, 610))
+  await resize(page, 940, 610)
   await shot('compact')
   assert.deepEqual(
     await page.evaluate(() =>
@@ -254,30 +234,6 @@ try {
   const final = await page.evaluate(() => window.tide.snapshot())
   assert.equal(final.deliveries.length, 0)
   assert.ok(!final.entries.find((e) => e.id === story.id).translated)
-  if (model) {
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1392, 890))
-    await click('返回列表')
-    await click('设置')
-    await click('AI 翻译与摘要')
-    await page.locator('.cli-login').waitFor({ timeout: 25000 })
-    const info = await page.evaluate(() => window.tide.codexInfo())
-    assert.equal(info.status, 'ready')
-    assert.ok(info.models.some((m) => m.id === model))
-    assert.equal(final.prefs.codexModel, model)
-    assert.equal(final.codexProbes.length, 0)
-    console.log(
-      'Detected installed Codex CLI',
-      info.version,
-      info.models.length,
-      'models and selected model',
-      model,
-      'without inference.'
-    )
-    await shot('codex-settings')
-    await page.locator('.cli-model').click()
-    await shot('codex-models')
-    await page.keyboard.press('Escape')
-  }
   assert.deepEqual(errors, [])
   console.log(
     'PASS locally translated full article with pause, app restart, dual text, original, cache and compact layout'

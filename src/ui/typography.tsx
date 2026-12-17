@@ -216,7 +216,7 @@ export function TypographySettings() {
       localFonts = candidates([
         ...presets.chineseFont,
         ...presets.latinFont,
-        ...installed.map((f) => f.family)
+        ...installed.map(({ family }) => Object.keys(labels).find((key) => labels[key] === family) ?? family)
       ])
       setMore(localFonts)
       notify('已加载本机字体，可在下拉框里搜索', 'success')

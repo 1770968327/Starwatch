@@ -4,7 +4,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { bundled } from './lib.mjs'
 const { keyOf, parseRanking, makeProject, measure, shiftDay, utcDate, DAYS, DAY_MS, categories, growing } =
-  await bundled("export * from './src/main/ranking'; export * from './src/shared/projects'", 'catalog-build')
+  await bundled("export * from './src/domain/ranking'; export * from './src/shared/projects'", 'catalog-build')
 const dir = process.argv[2] || '.cache/repositories'
 const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8')
 const json = (f) => JSON.parse(read(f))
@@ -44,7 +44,7 @@ const reviewed = [
   ])
 ].filter((name) => !included.has(name))
 const catalog = { asOf, updated: at, projects, reviewed }
-fs.writeFileSync('src/main/project-seed.json', JSON.stringify(catalog) + '\n')
+fs.writeFileSync('src/domain/project-seed.json', JSON.stringify(catalog) + '\n')
 console.log(
   asOf,
   projects.length,

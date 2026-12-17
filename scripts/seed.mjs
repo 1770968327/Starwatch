@@ -1,7 +1,7 @@
 import { bundled } from './lib.mjs'
 import fs from 'node:fs'
 const { builtins, parseFeed, request, pool, visibleEntries, cluster, defaults, selectTop } = await bundled(
-  "export * from './src/main/sources'; export * from './src/main/parse'; export * from './src/main/http'; export * from './src/shared/model';",
+  "export * from './src/domain/sources'; export * from './src/domain/parse'; export * from './src/rules/http'; export * from './src/shared/model';",
   'seed'
 )
 const entries = [],

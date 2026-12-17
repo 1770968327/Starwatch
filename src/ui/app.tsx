@@ -1,3 +1,4 @@
+import './native'
 import React, { useState, useMemo, useCallback, useEffect, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Button, Controls, inform, Tooltip } from './controls'
@@ -491,7 +492,7 @@ function Root() {
             <CircleAlert />
             <p>{error}</p>
             <Button onClick={() => location.reload()}>重新读取</Button>
-            <Button onClick={() => window.close()}>退出</Button>
+            <Button onClick={() => void window.tide.control('quit').catch(() => window.close())}>退出</Button>
           </div>
         ) : !data.version ? (
           <div className="boot">
@@ -516,7 +517,7 @@ class Guard extends React.Component<{ children: React.ReactNode }, { error: bool
         <h2>视图加载时遇到问题</h2>
         <p>本机数据不受影响。</p>
         <button onClick={() => location.reload()}>重新载入</button>
-        <button onClick={() => window.close()}>退出</button>
+        <button onClick={() => void window.tide.control('quit').catch(() => window.close())}>退出</button>
       </div>
     ) : (
       this.props.children

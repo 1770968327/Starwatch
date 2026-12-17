@@ -4,7 +4,7 @@ import { bundled } from './lib.mjs'
 
 const { ProjectLibrary, candidate, defaultsFor, projectGroups, projectTypes, categories, growthRate } =
   await bundled(
-    ['main/projects', 'main/ranking', 'shared/projects', 'shared/discovery']
+    ['domain/projects', 'domain/ranking', 'shared/projects', 'shared/discovery']
       .map((file) => "export * from './src/" + file + "'")
       .join('\n'),
     'discovery-test'

@@ -3,17 +3,12 @@ import { build } from 'esbuild'
 import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import sharp from 'sharp'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import pngToIco from 'png-to-ico'
-// Newer Electron distributions may only download the runtime on first use.
-const require = createRequire(import.meta.url)
-if (!fs.existsSync(require('electron'))) throw Error('Electron runtime missing')
-const base = 'out/ui/'
+const base = 'out/native-ui/'
 fs.mkdirSync(base, { recursive: true })
-// Build utilities locally for Electron's strict, offline file:// renderer.
 await fonts({ dest: base })
 const design = path.resolve('src/ui/theme.css')
 const compiled = await postcss([
@@ -29,73 +24,32 @@ const common = {
   charset: 'utf8',
   define: { 'process.env.NODE_ENV': '"production"' }
 }
-// Only the Windows x64 CPU binding is needed. Keep the native pair unpacked
-// so the Windows loader can resolve the adjacent DLL without modifying PATH.
-const ort = 'node_modules/onnxruntime-node/bin/napi-v3/win32/x64/'
-fs.mkdirSync('out/native', { recursive: true })
-for (const name of ['onnxruntime.dll', 'onnxruntime_binding.node'])
-  fs.copyFileSync(ort + name, 'out/native/' + name)
 const modelDir = 'assets/translation-model/'
 const proof = JSON.parse(fs.readFileSync(modelDir + 'hashes.json', 'utf8'))
-fs.mkdirSync('out/translation-model/onnx', { recursive: true })
+fs.mkdirSync('.cache/native', { recursive: true })
 for (const [file, hash] of Object.entries(proof.hashes)) {
   if (!/^(?:onnx\/)?[a-z_]+\.(json|onnx)$/.test(file)) throw Error('Invalid model file')
   if (!fs.existsSync(modelDir + file)) throw Error('缺少本地模型文件，请先运行 npm run model:prepare。')
   const bytes = fs.readFileSync(modelDir + file)
   if (createHash('sha256').update(bytes).digest('hex') !== hash)
     throw Error('Translation file failed verification: ' + file)
-  fs.writeFileSync('out/translation-model/' + file, bytes)
 }
-fs.copyFileSync(modelDir + 'hashes.json', 'out/translation-model/hashes.json')
+await import('./runtime.mjs')
 const results = await Promise.all([
   build({
     ...common,
-    entryPoints: ['src/main/local-worker.ts'],
-    outfile: 'out/local-worker.cjs',
-    platform: 'node',
-    target: 'node24',
-    format: 'cjs',
-    external: ['./native/onnxruntime_binding.node'],
-    plugins: [
-      {
-        name: 'local-text-only',
-        setup(ctx) {
-          // The text pipeline has no image processing or web execution provider.
-          ctx.onResolve({ filter: /^(sharp|onnxruntime-web(\/.*)?)$/ }, () => ({
-            path: 'text-only',
-            namespace: 'unused'
-          }))
-          ctx.onLoad({ filter: /.*/, namespace: 'unused' }, () => ({ contents: 'module.exports = {}' }))
-          ctx.onLoad({ filter: /[\\/]onnxruntime-node[\\/]dist[\\/]binding\.js$/ }, ({ path: file }) => {
-            const source = fs.readFileSync(file, 'utf8')
-            const contents = source.replace(
-              /require\(\x60\.\.\/bin\/napi-v3\/[^\x60]+\x60\)/,
-              "require('./native/onnxruntime_binding.node')"
-            )
-            if (contents === source) throw Error('ONNX binding layout changed')
-            return { contents, loader: 'js' }
-          })
-        }
-      }
-    ]
+    entryPoints: ['src/rules/api.ts'],
+    outfile: '.cache/native/rules.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022'
   }),
-  ...['main', 'preload'].map((key) =>
-    build({
-      ...common,
-      entryPoints: ['src/main/' + key + '.ts'],
-      outfile: 'out/' + key + '.cjs',
-      platform: 'node',
-      target: 'node24',
-      external: ['electron'],
-      format: 'cjs'
-    })
-  ),
   build({
     ...common,
     entryPoints: ['src/ui/app.tsx'],
     outfile: base + 'app.js',
     platform: 'browser',
-    target: 'chrome142',
+    target: 'chrome115',
     jsx: 'automatic',
     format: 'iife',
     external: ['*.webp']
@@ -121,11 +75,10 @@ const icons = await Promise.all(
   [16, 24, 32, 48, 64, 128, 256].map((w) => sharp(buf).resize(w, w).png().toBuffer())
 )
 fs.writeFileSync(base + 'app.ico', await pngToIco(icons))
-fs.copyFileSync('assets/seed.json', base + 'seed.json')
+
 fs.copyFileSync('src/ui/index.html', base + 'index.html')
 fs.copyFileSync('使用说明.txt', base + '使用说明.txt')
 const seen = new Set([
-  'node_modules/electron',
   'node_modules/@fontsource-variable/nunito',
   'node_modules/tailwindcss',
   'node_modules/tw-animate-css'
@@ -153,7 +106,7 @@ const notices = [
     fs.readFileSync('assets/legal/lxgw975yuan.txt', 'utf8'),
   'The packaged software includes the following open-source components.',
   '\nshadcn/ui · https://ui.shadcn.com\n' + fs.readFileSync('assets/legal/shadcn.txt', 'utf8'),
-  'Electron bundles Chromium. The distribution and unpacked application include Chromium notices.'
+  'Tauri 2 · https://tauri.app/'
 ]
 for (const dir of [...seen].sort()) {
   const pkg = JSON.parse(fs.readFileSync(dir + '/package.json', 'utf8'))
@@ -169,6 +122,7 @@ for (const dir of [...seen].sort()) {
   const licenses = fs
     .readdirSync(dir)
     .filter((name) => /^(licen[cs]e|copying|notice)(\.md|\.txt|\.rst)?$/i.test(name))
+  if (fs.existsSync(dir + '/LICENSE-MIT')) licenses.push('LICENSE-MIT')
   if (!licenses.length) {
     const local = pkg.name.startsWith('onnxruntime-') ? 'onnxruntime' : pkg.name
     notices.push(fs.readFileSync('assets/legal/' + local + '.txt', 'utf8').trim())
@@ -182,9 +136,9 @@ notices.push(
     proof.repo +
     '/tree/' +
     proof.revision,
-  fs.readFileSync('node_modules/@huggingface/transformers/LICENSE', 'utf8'),
+  fs.readFileSync('assets/legal/Apache-2.0.txt', 'utf8'),
   '\nONNX Runtime · Additional notices',
   fs.readFileSync('assets/legal/onnxruntime-notices.txt', 'utf8'),
-  fs.readFileSync('node_modules/electron/dist/LICENSE', 'utf8')
+  fs.readFileSync('assets/legal/onnxruntime.txt', 'utf8')
 )
 fs.writeFileSync(base + 'LICENSES.txt', '\ufeff' + notices.join('\r\n'))

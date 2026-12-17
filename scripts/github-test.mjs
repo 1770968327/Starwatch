@@ -1,23 +1,14 @@
-import { _electron as electron } from 'playwright-core'
+import { session, profile, resize } from './webview-test.mjs'
 import path from 'node:path'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 import { bundled } from './lib.mjs'
 
-const require = createRequire(import.meta.url)
-const live = process.argv.includes('--live')
-const source = path.resolve(
-  process.env.TIDE_TEST_ARCHIVE ||
-    (process.argv.includes('--dev') ? '.' : 'release/win-unpacked/resources/app.asar')
-)
 const dir = path.resolve('.cache/github-projects-qa')
 fs.mkdirSync(dir, { recursive: true })
-const cwd = fs.mkdtempSync(path.join(dir, 'run-'))
-const profile = path.join(cwd, '.cache', 'qa-profile')
 fs.mkdirSync(profile, { recursive: true })
 const { NewsStore, defaults } = await bundled(
-  "export * from './src/main/store';export * from './src/shared/model'",
+  "export * from './src/domain/store';export * from './src/shared/model'",
   'github-ui'
 )
 const db = new NewsStore(path.join(profile, 'news.sqlite'), { encrypt: () => '', decrypt: () => '' })
@@ -34,39 +25,11 @@ db.set('prefs', {
   aiProvider: 'local'
 })
 db.close()
-const { ELECTRON_RUN_AS_NODE, ...env } = process.env
-Object.assign(env, { APPDATA: cwd, USERPROFILE: cwd, LOCALAPPDATA: cwd, CODEX_HOME: cwd })
-
 async function run(restart) {
-  const app = await electron.launch({
-    executablePath: require('electron'),
-    args: [source, '--tide-qa', '--tray'],
-    cwd,
-    env,
-    timeout: 18000
-  })
-  let page
+  const { page, stop } = await session([])
   try {
-    page = await app.firstWindow({ timeout: 14000 })
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
-    page.setDefaultTimeout(10000)
-    const actual = await app.evaluate(({ app, BrowserWindow }, offline) => {
-      // Install the network guard before entering GitHub, even on a stale snapshot.
-      if (offline)
-        process.getBuiltinModule('node:https').request = () => {
-          throw Error('Offline GitHub UI test')
-        }
-      const w = BrowserWindow.getAllWindows()[0]
-      w.webContents.setBackgroundThrottling(false)
-      w.setSize(1392, 890)
-      w.setPosition(-6000, 0)
-      w.setSkipTaskbar(true)
-      w.showInactive()
-      return [app.getPath('userData'), app.getAppPath()]
-    }, !live || !restart)
-    assert.equal(actual[0], profile)
-    assert.equal(path.resolve(actual[1]), source)
     const shot = async (name) => {
       await page.mouse.move(1, 1)
       await page.waitForTimeout(420)
@@ -160,13 +123,13 @@ async function run(restart) {
     await page.locator('.view-home').waitFor()
     const book = await library()
     // A moving clock would eventually age all the bundled candidates out.
-    const day = restart && live ? book.asOf : '2026-12-16'
+    const day = '2026-12-16'
     await page.clock.setSystemTime(new Date(day + 'T12:00:00Z'))
     await page.reload()
     await btn('GitHub 项目').click()
     await rows.first().waitFor()
     const data = await snapshot()
-    assert.equal(data.version, require('../package.json').version)
+    assert.equal(data.version, JSON.parse(fs.readFileSync('package.json', 'utf8')).version)
     assert.ok(!data.sources.some((s) => s.group === 'github'))
     assert.ok(!data.entries.some((e) => e.source.startsWith('gh-') || e.source === 'github-picks'))
     assert.equal(data.prefs.interval, 0)
@@ -400,7 +363,7 @@ async function run(restart) {
       assert.equal(await cat('GEO').getAttribute('aria-pressed'), 'true')
       assert.deepEqual(await checkRows(geo), before)
     } else {
-      // A new Electron process reuses only the isolated profile created above.
+      // A new application process reuses only the isolated profile created above.
       await preset.click()
       await verifySample()
       await btn('删除筛选 ' + presetName).click()
@@ -418,7 +381,7 @@ async function run(restart) {
       await btn('切换至深色').click()
       await btn('切换至浅色').waitFor()
       await shot('dark')
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(940, 610))
+      await resize(page, 940, 610)
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await shot('compact')
       await advanced()
@@ -440,22 +403,6 @@ async function run(restart) {
       await rows.first().waitFor()
       assert.equal(await page.locator('.project-search').count(), 1)
       await checkRows(projects)
-      if (live) {
-        await page.keyboard.press('Control+r')
-        await page.locator('button[aria-label="刷新项目"][disabled]').waitFor()
-        await page.locator('button[aria-label="刷新项目"]:not([disabled])').waitFor({ timeout: 100000 })
-        const updated = await library()
-        console.log(
-          'Live',
-          updated.asOf,
-          updated.projects.length,
-          updated.notice,
-          book.updated,
-          updated.updated
-        )
-        assert.ok(updated.updated > book.updated)
-        assert.ok(updated.projects.filter((p) => p.gain >= 2000).length > 0)
-      }
     }
     assert.deepEqual(errors, [])
     console.log(
@@ -468,7 +415,7 @@ async function run(restart) {
       await page.screenshot({ path: path.join(dir, 'failure.png') }).catch(() => {})
     throw e
   } finally {
-    await app.close().catch(() => {})
+    await stop()
   }
 }
 await run(false)
