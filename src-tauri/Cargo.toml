@@ -1,8 +1,9 @@
 [package]
 name = "starwatch"
-version = "3.1.2"
+version = "3.3.3"
 edition = "2021"
 publish = false
+license = "GPL-3.0-only"
 
 [build-dependencies]
 tauri-build = {version="2", features=[]}
@@ -19,6 +20,7 @@ open = "5"
 dirs="6"
 url = "2"
 anyhow="1"
+base64 = "0.22"
 windows-sys = {version = "0.61", features = ["Win32_UI_WindowsAndMessaging","Win32_Foundation","Win32_Graphics_Gdi","Win32_System_Threading"]}
 
 [features]

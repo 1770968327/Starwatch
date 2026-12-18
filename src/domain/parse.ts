@@ -1,3 +1,4 @@
+import { releasesWithAnchors } from '../shared/channels'
 import { createHash } from '../rules/crypto'
 import { load } from 'cheerio/slim'
 import { DAY, HOUR, clip, isChinese, norm, type Story, type Source, type Topic } from '../shared/model'
@@ -55,7 +56,7 @@ function extractImage(html: string, link: string) {
   return pic
 }
 const aiPattern =
-  /人工智能|大模型|机器学习|深度学习|算力|具身智能|人形机器人|智能体|神经网络|图像生成|智能眼镜|加速卡|昇腾|智能驾驶|自动驾驶|AI芯片|推理模型|智谱|月之暗面|阶跃星辰|百川智能|阿里千问|通义|豆包|硅基流动|文心一言|文心大模型|阿里云百炼|寒武纪|摩尔线程|壁仞|英伟达|(^|[^a-z])(?:ai(?:gc|con|native|ops|pc)?|llms?|mlops|rag|ag[i]|gpu|tpu|npu|copilot|codex|agents?|llama|kimi|gemma|dall-e)(?=$|[^a-z])|openai|chatgpt|gpt[- ]?\d|deepseek|qwen|deepmind|gemini|claude|anthropic|alphafold|nvidia|nano banana|hugging face|transformer|midjourney|stable diffusion|minimax|grok|perplexity|mistral|seedance|xai|mimo-|multimodal|diffusion model|llm|machine learning|language model|generative ai/i
+  /人工智能|大模型|机器学习|深度学习|算力|具身智能|人形机器人|智能体|神经网络|图像生成|智能眼镜|加速卡|昇腾|智能驾驶|自动驾驶|AI芯片|推理模型|智谱|月之暗面|阶跃星辰|百川智能|阿里千问|通义|豆包|硅基流动|文心一言|文心大模型|阿里云百炼|寒武纪|摩尔线程|壁仞|英伟达|(^|[^a-z])(?:ai(?:gc|con|native|ops|pc)?|llms?|mlops|rag|mcp|agent skills?|claude code|cursor|cline|langchain|ag[i]|gpu|tpu|npu|copilot|codex|agents?|llama|kimi|gemma|dall-e)(?=$|[^a-z])|openai|chatgpt|gpt[- ]?\d|deepseek|qwen|deepmind|gemini|claude|anthropic|alphafold|nvidia|nano banana|hugging face|transformer|midjourney|stable diffusion|minimax|grok|perplexity|mistral|seedance|xai|mimo-|multimodal|diffusion model|llm|machine learning|language model|generative ai/i
 const tagsConfig: [string, RegExp][] = [
   ['OpenAI', /open\s?ai|chatgpt|\bgpt[- ‑]?\d|codex|sora\b/i],
   ['Google', /谷歌|google|gemini|deepmind|nano banana|alphafold/i],
@@ -425,8 +426,15 @@ export function parseFeed(xml: string, source: Source, now = Date.now()): Story[
       .children('link')
       .filter((_, n) => !$(n).attr('rel') || $(n).attr('rel') === 'alternate')
       .first()
-    const rawUrl = httpLink(href.attr('href') || href.text().trim() || get('guid') || get('id'), source.url)
-    const url = source.id === 'deepseek' || codex ? rawUrl : canonical(rawUrl)
+    // A forum entry must never overwrite the publisher's story at the submitted URL.
+    const discussion = source.id === 'hn' ? get('comments') : ''
+    if (source.id === 'hn' && !/^https:\/\/news\.ycombinator\.com\/item\?id=\d+$/.test(discussion)) return
+    const rawUrl = httpLink(
+      discussion || href.attr('href') || href.text().trim() || get('guid') || get('id'),
+      source.url
+    )
+    const versioned = releasesWithAnchors.has(source.id)
+    const url = source.id === 'deepseek' || codex || versioned ? rawUrl : canonical(rawUrl)
     if (
       codex &&
       !/^https:\/\/(?:developers\.openai\.com\/codex|learn\.chatgpt\.com\/docs)\/changelog\/?#[a-z0-9._-]+$/i.test(
@@ -465,6 +473,10 @@ export function parseFeed(xml: string, source: Source, now = Date.now()): Story[
       const longer = summary(full)
       if (longer.length > body.length) body = longer
     }
+    if (source.id === 'hn') body = ''
+    if (source.id === 'copilot' && !/copilot|coding agent|agent skills|\bmcp\b/i.test(title + ' ' + body))
+      return
+    if (versioned) title = source.name.replace(/\s*更新日志$/, '') + ' · ' + title
     let notes = ''
     if (codex) {
       notes = codexNotes(full, title)
@@ -553,7 +565,7 @@ export function parseFeed(xml: string, source: Source, now = Date.now()): Story[
       summary: body,
       readAt: 0,
       savedAt: 0,
-      event: release ? 'github:' + id : eventKey(title),
+      event: versioned ? 'changelog:' + id : release ? 'github:' + id : eventKey(title),
       ...extra
     })
   })

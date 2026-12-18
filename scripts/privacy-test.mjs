@@ -86,7 +86,9 @@ test('Windows Git 版本保护，在临时仓库中离线验证', async (t) => {
   }
   for (const h of hooks) fs.chmodSync(path.join(dir, '.githooks', h), 0o755)
   write('README.md', publicText)
+  write('LICENSE', fs.readFileSync(file('LICENSE')))
   git('add', '--all')
+  git('ls-files', '--error-unmatch', 'LICENSE')
   git('update-index', '--chmod=+x', ...hooks.map((h) => '.githooks/' + h))
   await t.test('受保护的干净提交能正常保存', () => {
     commit()
@@ -123,6 +125,13 @@ test('Windows Git 版本保护，在临时仓库中离线验证', async (t) => {
       assert.ok(git('check-ignore', '--', f).trim().length > 0, f)
     }
     assert.equal(git('status', '--porcelain=v1'), '')
+  })
+  await t.test('许可证文件中出现真实格式的授权值时仍会被拦截', () => {
+    const header = 'Basic ' + 'a'.repeat(24)
+    write('LICENSE', header)
+    git('add', '--', 'LICENSE')
+    run(process.execPath, ['scripts/privacy.mjs', '--staged'], { fail: true, hidden: header })
+    git('restore', '--staged', '--worktree', '--', 'LICENSE')
   })
   await t.test('强制添加隐藏文件也无法通过提交', () => {
     git('add', '-f', '--', '.env')

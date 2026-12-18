@@ -28,7 +28,7 @@ import {
   dateLabel,
   titleOf
 } from '../shared/model'
-import { officialX } from '../shared/official'
+import { officialX, isCompanyX } from '../shared/official'
 import { useFullText } from './full-text'
 import {
   Copy,
@@ -388,7 +388,7 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
         partial: '部分内容',
         abstract: '来源摘要',
         issue: '精选摘要',
-        post: '原创帖文'
+        post: 'X 帖文与讨论'
       }[current.kind]
     : '正在读取正文'
   return (
@@ -472,8 +472,10 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
                     {Math.max(1, Math.round(length / (s.lang === 'zh' ? 420 : 1150)))} 分钟
                   </span>
                 )}
-                {officialX(s.source) && (
-                  <span className="official-label x-priority">官方 X · 最高优先级</span>
+                {isCompanyX(s.source) && (
+                  <span className="official-label x-priority">
+                    {officialX(s.source) ? '官方 X · 最高优先级' : '官方 X'}
+                  </span>
                 )}
                 {!twitter && (
                   <Tooltip title={s.reasons.join(' · ') + '。分数只用于排序，不代表可信度。'}>

@@ -227,6 +227,11 @@ export class UsageLedger {
     const { model, purpose, login, signal } = request
     const check = () => {
       if (signal.aborted || this.stopped) throw new UsageDenied('本次已取消。')
+      if (purpose === 'dailyAuto') {
+        const p = this.store.prefs()
+        if (p.aiProvider !== 'codex' || !p.codexDaily || p.codexModel !== model)
+          throw new UsageDenied('自动早报配置已更改。')
+      }
       if (purpose === 'auto') {
         const prefs = this.store.prefs()
         if (prefs.aiProvider !== 'codex' || !prefs.codexAutoTranslate)
@@ -238,7 +243,13 @@ export class UsageLedger {
     const reason = this.blocked(request, today)
     let approved = false
     if (reason) {
-      if (today.limits.hard || purpose === 'auto' || request.continuation || !this.confirm)
+      if (
+        today.limits.hard ||
+        purpose === 'auto' ||
+        purpose === 'dailyAuto' ||
+        request.continuation ||
+        !this.confirm
+      )
         throw new UsageDenied(
           'Codex · ' +
             reason +

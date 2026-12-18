@@ -1,11 +1,11 @@
 {
   "name": "starwatch-desktop",
   "productName": "巡星 Starwatch",
-  "version": "3.1.2",
+  "version": "3.3.3",
   "private": true,
   "description": "巡星 Starwatch · AI 新闻、X 关注与开源项目阅读器",
   "author": "Starwatch",
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-only",
   "scripts": {
     "build": "tsc --noEmit && node --use-system-ca --use-env-proxy scripts/build.mjs",
     "start": "npm run pack && node scripts/native.mjs start",
@@ -17,6 +17,8 @@
     "test:fulltext": "node scripts/fulltext-test.mjs",
     "test:usage": "node scripts/usage-test.mjs",
     "test:usage-cli": "node scripts/usage-cli-test.mjs",
+    "test:daily": "node scripts/daily-test.mjs",
+    "test:daily-ui": "node scripts/daily-ui-test.mjs",
     "test:twitter": "node scripts/twitter-test.mjs",
     "test:github": "node scripts/github-test.mjs",
     "test:discovery": "node scripts/discovery-test.mjs && node scripts/project-filters-test.mjs",
@@ -43,14 +45,14 @@
     "model:check": "node scripts/model.mjs --check",
     "model:prepare": "node --use-system-ca --use-env-proxy scripts/model.mjs",
     "guide": "node scripts/guide.mjs",
-    "check": "npm test && npm run test:twitter && npm run test:usage && npm run test:discovery && npm run test:privacy && npm run test:version",
+    "check": "npm test && npm run test:twitter && npm run test:daily && npm run test:usage && npm run test:discovery && npm run test:privacy && npm run test:version",
     "version:restore": "node scripts/repo.mjs restore",
     "test:guide": "node scripts/guide.mjs && node scripts/guide-test.mjs",
     "test:engine": "npm run build && node scripts/native.mjs test",
     "test:sync": "npm run build && node scripts/native.mjs live",
     "test:migration": "npm run build && node scripts/native.mjs upgrade",
     "test:reader-return": "node scripts/reader-return-test.mjs",
-    "test:ui": "npm run test:reader-return && npm run test:exe && npm run test:starwatch && npm run test:github"
+    "test:ui": "npm run test:reader-return && npm run test:exe && npm run test:starwatch && npm run test:daily-ui && npm run test:github"
   },
   "overrides": {
     "glob": "14.0.9",

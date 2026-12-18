@@ -11,15 +11,7 @@ import {
   ShieldCheck,
   SquareTerminal
 } from 'lucide-react'
-import {
-  ago,
-  clock,
-  cloudPaused,
-  codexPaused,
-  type CodexInfo,
-  type Secret,
-  type SummaryProvider
-} from '../shared/model'
+import { ago, clock, cloudPaused, codexPaused, type CodexInfo, type SummaryProvider } from '../shared/model'
 import { useDesk, cx } from './common'
 import { UsageEntry, useUsageToday } from './usage'
 import { protection } from '../shared/usage'
@@ -40,7 +32,7 @@ function Timer({ started }: { started: number }) {
   )
 }
 
-export function AiSettings({ open }: { open: (v: Secret) => void }) {
+export function AiSettings({ open }: { open: (v: 'ai') => void }) {
   const { data, prefs: p, update, run, reload, now, notify } = useDesk()
   const [info, setInfo] = useState<CodexInfo>()
   const [scanning, setScanning] = useState(false)
@@ -325,6 +317,26 @@ export function AiSettings({ open }: { open: (v: Secret) => void }) {
           </div>
         </div>
         <div className="sheet auto-sheet">
+          {useCodex && (
+            <div className="option">
+              <div>
+                <strong>Codex 自动整理早报</strong>
+                <p>
+                  {blocked && p.codexDaily
+                    ? blocked + '，自动整理已暂停。'
+                    : '每天 ' +
+                      p.morningAt +
+                      ' 整理近 24 小时的新闻和 X 回复，最多精选 30 条。提交标题、来源、原文摘录和回复上文，消耗 Codex 额度。'}
+                </p>
+              </div>
+              <Switch
+                aria-label="Codex 自动整理早报"
+                checked={p.codexDaily}
+                disabled={saving}
+                onChange={(codexDaily) => void save({ codexDaily })}
+              />
+            </div>
+          )}
           <div className="option">
             <div>
               <strong>自动生成高分英文新闻摘要</strong>

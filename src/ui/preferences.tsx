@@ -1,7 +1,8 @@
 import { TypographySettings } from './typography'
 import { FilterReview, PublisherSettings } from './quality'
 import { AddTwitter } from './twitter'
-import { officialX, xIndex } from '../shared/official'
+import { isForum } from '../shared/channels'
+import { isCompanyX, isExpertX, officialX, xIndex } from '../shared/official'
 import { motion } from 'motion/react'
 import { AiSettings } from './ai-settings'
 import React, { useState, useEffect } from 'react'
@@ -51,7 +52,7 @@ import {
   dateLabel,
   defaults,
   type Channel,
-  type Secret,
+  type Secret as Credential,
   type Source
 } from '../shared/model'
 import { Empty, FocusHint, Header, IconBtn, SourceIcon, cx, usePageState, useDesk } from './common'
@@ -130,7 +131,7 @@ function ReadingSettings() {
           title="内容筛选"
           desc={
             p.newsFilter === 'strict'
-              ? '聚焦 AI 行业，减少营销推广、泛资讯和信息量少的报道。'
+              ? '优先产品更新与可核实的行业进展，减少软文、消费品营销、招聘、二次汇编与空泛评论。'
               : p.newsFilter === 'balanced'
                 ? '保留更多行业延伸报道，过滤明显推广和跑题内容。'
                 : '放宽内容过滤，仍保留手动屏蔽规则。'
@@ -238,6 +239,7 @@ function ReadingSettings() {
     </>
   )
 }
+type Secret = Exclude<Credential, 'x'>
 function KeyPopup({ kind, close }: { kind: Secret | null; close: () => void }) {
   const { prefs: p, data, notify, update } = useDesk()
   const [value, set] = useState(''),
@@ -476,7 +478,10 @@ function NotifySettings({ open }: { open: (v: Secret) => void }) {
         title="推送时间"
         sub="遵循本机时间。软件退出或电脑休眠时暂停，恢复后可在当天计划时间起 6 小时内补发简报。"
       >
-        <Option title="每日早报" desc="过去 24 小时内最多 6 个重要事件。">
+        <Option
+          title="每日早报"
+          desc="推送早报文字和链接，跳过过去 24 小时已推送的消息。关闭推送不影响 Codex 整理。"
+        >
           <Time label="早报时间" value={p.morningAt} set={(morningAt) => void update({ morningAt })} />
           <Toggle label="每日早报" value={p.morning} set={(morning) => void update({ morning })} />
         </Option>
@@ -486,13 +491,13 @@ function NotifySettings({ open }: { open: (v: Secret) => void }) {
         </Option>
         <Option
           title="重要快讯"
-          desc="四个官方 X 账号的原创帖优先提醒，免打扰结束后补发近 24 小时的未读新帖。普通快讯只提醒近 4 小时的消息。"
+          desc="四个官方 X 账号的原创帖与重要回复优先提醒，免打扰结束后补发近 24 小时的未读新帖。普通快讯只提醒近 4 小时的消息。"
         >
           <Toggle label="重要快讯" value={p.breaking} set={(breaking) => void update({ breaking })} />
         </Option>
         {p.breaking && (
           <>
-            <Option title="重要度阈值" desc="分数由本地规则计算。X 关注的原创帖不受分数限制。">
+            <Option title="重要度阈值" desc="分数由本地规则计算。X 关注的原创帖与重要回复不受分数限制。">
               <Slider
                 className="threshold"
                 min={65}
@@ -563,7 +568,7 @@ function About() {
         </Option>
         <Option
           title="开源许可"
-          desc="使用 shadcn/ui、Tailwind CSS 4、Motion、Lucide、霞鹜 975 圆体与 Nunito。"
+          desc="巡星采用 GPL-3.0-only。查看对应源码链接、许可全文及第三方组件声明。"
         >
           <Button
             icon={<BookOpenText size={15} />}
@@ -872,14 +877,18 @@ export function Sources() {
             </div>
             <div className="source-stats">
               <span>
-                {sourceLabels[s.group]} ·{' '}
+                {isForum(s.id) ? '社区' : sourceLabels[s.group]} ·{' '}
                 {officialX(s.id)
                   ? '官方 · 最高优先级'
-                  : s.group === 'twitter'
-                    ? '公开帖文'
-                    : s.lang === 'zh'
-                      ? '中文'
-                      : '英文'}
+                  : isCompanyX(s.id)
+                    ? '官方账号'
+                    : isExpertX(s.id)
+                      ? '核心人物'
+                      : s.group === 'twitter'
+                        ? '公开帖文'
+                        : s.lang === 'zh'
+                          ? '中文'
+                          : '英文'}
               </span>
               <div className="spacer" />
               {!s.enabled ? (

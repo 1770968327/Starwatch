@@ -85,6 +85,14 @@ export const fade = {
   transition: { duration: 0.19 }
 }
 export const ease = [0.24, 0.78, 0.26, 1] as const
+
+// A desktop session may span changes to Windows' animation setting.
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+function subscribeMotion(onChange: () => void) {
+  reduced.addEventListener('change', onChange)
+  return () => reduced.removeEventListener('change', onChange)
+}
+export const useReducedMotion = () => React.useSyncExternalStore(subscribeMotion, () => reduced.matches)
 export const topicColor: Record<string, string> = {
   大模型: '#5484e8',
   产品应用: '#9565cf',
@@ -536,7 +544,7 @@ export function ExportButton({ type }: { type: 'morning' | 'weekly' | 'saved' })
         }
       }}
     >
-      导出
+      {type === 'saved' ? '导出' : 'Markdown'}
     </Button>
   )
 }

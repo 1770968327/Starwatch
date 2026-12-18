@@ -41,7 +41,21 @@ const server = createServer((req, res) => {
       total_tokens: 12400
     }
     const response = { id: 'resp_test', object: 'response', model, created_at: Math.floor(Date.now() / 1000) }
-    const text = '{"title":"PONG","summary":""}'
+    const text =
+      calls === 1
+        ? '{"title":"PONG","summary":""}'
+        : JSON.stringify({
+            cards: [
+              {
+                index: 1,
+                title: '开发工具更新',
+                body: '新增额度重置时间提示。',
+                mark: '重置时间',
+                section: 'OpenAI 与 Codex',
+                tentative: false
+              }
+            ]
+          })
     const content = [{ type: 'output_text', text, annotations: [] }]
     const item = { type: 'message', id: 'msg_test', role: 'assistant', status: 'completed', content }
     res.writeHead(200, {
@@ -142,8 +156,34 @@ try {
   svc.usage.save({ tokens: 12400, calls: 0, credits: 0, hard: true })
   await assert.rejects(svc.testCodex(model), /上限/)
   assert.equal(calls, 1)
+  store.configure({ prefs: { aiProvider: 'codex', codexModel: model, codexDaily: true, morningAt: '00:00' } })
+  const item = {
+    source: 'x-thsottiaux',
+    sourceName: 'Tibo',
+    event: 'x:mock',
+    id: 'example',
+    lang: 'en',
+    url: 'https://x.com/thsottiaux/status/1000000000000000000',
+    score: 88,
+    tags: [],
+    reasons: [],
+    readAt: 0,
+    savedAt: 0,
+    published: Date.now() - 2000,
+    title: 'Codex updated',
+    summary: 'Codex now displays your next quota reset.',
+    topic: '产品应用',
+    related: []
+  }
+  await assert.rejects(svc.daily.run(Date.now(), [item], true), /上限/)
+  assert.equal(calls, 1)
+  svc.usage.save({ tokens: 0, calls: 0, credits: 0, hard: true })
+  await svc.daily.run(Date.now(), [item])
+  assert.equal(calls, 2)
+  assert.equal(svc.usage.today().totals.calls, 2)
+  assert.equal(svc.daily.current(Date.now()).cards[0].mark, '重置时间')
   console.log(
-    'PASS native CLI protocol, mock loopback provider, one invocation, exact fields, 3.3 credits, second request blocked'
+    'PASS installed CLI and loopback provider, metered schema responses, hard limit and daily editing'
   )
 } finally {
   svc.stop()

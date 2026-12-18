@@ -193,18 +193,6 @@
   font-size: 0.8125rem;
   color: #ffffffc9;
 }
-.brief-cover button {
-  padding: 8px 13px;
-  font-size: 0.8125rem;
-  border: 1px solid #ffffff50;
-  border-radius: 9px;
-  background: #17171a6b;
-  backdrop-filter: blur(12px);
-  align-self: flex-end;
-}
-.brief-cover button:hover {
-  background: #ffffff42;
-}
 .brief-list {
   margin-top: 7px;
 }

@@ -120,7 +120,7 @@ async function run(restart) {
       await page.keyboard.press('Escape')
       await page.locator('.project-info').waitFor({ state: 'hidden' })
     }
-    await page.locator('.view-home').waitFor()
+    await page.locator('.view-brief').waitFor()
     const book = await library()
     // A moving clock would eventually age all the bundled candidates out.
     const day = '2026-12-16'

@@ -31,6 +31,7 @@ const approvedRoots = new Set([
   'src-tauri/tauri.conf.json',
   'src-tauri/build.rs',
   'README.md',
+  'LICENSE',
   'CHANGELOG.md',
   'docs/使用说明.txt',
   '版本管理.cmd'
@@ -117,6 +118,14 @@ function inspectText(text, label, name = '') {
       name === 'assets/legal/onnxruntime-notices.txt' &&
       createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex') ===
         '8c06e8cff286a4a117b3b246a4c7da68428a144af757823db50e3d6520941ec6'
+    )
+      continue
+    // GPL section 2 resembles an HTTP auth header. Match only the unmodified license.
+    if (
+      kind === '授权值' &&
+      name === 'LICENSE' &&
+      createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex') ===
+        '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986'
     )
       continue
     const hit = re.exec(text)

@@ -183,14 +183,6 @@ time {
   background: var(--soft);
   box-shadow: inset 0 0 0 1px var(--divider);
 }
-.nav-count.category-count {
-  opacity: 0;
-  transition: opacity var(--speed);
-  font-size: 0.71875rem;
-}
-.nav-item:is(:hover, :focus-visible, .selected) .category-count {
-  opacity: 1;
-}
 .nav-count {
   margin-left: auto;
   font-size: 0.75rem;
@@ -224,22 +216,6 @@ time {
   font-size: 0.71875rem;
   font-weight: 550;
   letter-spacing: 0.45px;
-}
-button.side-title:hover {
-  color: var(--on);
-}
-.side-title svg {
-  transition: transform var(--speed);
-}
-.sidebar .topics {
-  gap: 1px;
-  overflow: hidden;
-}
-.topics .nav-item {
-  height: 33px;
-  font-size: 0.84375rem;
-  flex: none;
-  color: var(--sub);
 }
 .nav-item:focus-visible {
   outline-offset: -2px;
@@ -460,9 +436,6 @@ button.side-title:hover {
   }
   .side-title {
     margin: 8px 0 3px;
-  }
-  .topics .nav-item {
-    height: 29px;
   }
   .side-bottom .nav-item {
     height: 32px;

@@ -2,7 +2,7 @@ import './native'
 import React, { useState, useMemo, useCallback, useEffect, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Button, Controls, inform, Tooltip } from './controls'
-import { motion, MotionConfig, useReducedMotion } from 'motion/react'
+import { motion, MotionConfig } from 'motion/react'
 import { ArrowLeft, ArrowRight, Bell, CircleAlert, LoaderCircle, Moon, RefreshCw, Sun } from 'lucide-react'
 import {
   ago,
@@ -30,6 +30,7 @@ import {
   errText,
   members,
   useDesk,
+  useReducedMotion,
   type Desk,
   type Share
 } from './common'
@@ -45,7 +46,7 @@ const start: Snapshot = {
   sources: [],
   prefs: defaults,
   deliveries: [],
-  secrets: { server: false, ai: false, wecom: false },
+  secrets: { server: false, ai: false, wecom: false, x: false },
   lastSync: 0,
   lastAttempt: 0,
   version: '',
@@ -150,7 +151,7 @@ function Workspace({
   }
   const [trail, setTrail] = useState<{ past: Place[]; current: Place; future: Place[] }>(() => ({
     past: [],
-    current: { page: window.tide?.initialView || 'home', tab: 'read', query: '', top: 0, memory: new Map() },
+    current: { page: window.tide?.initialView || 'brief', tab: 'read', query: '', top: 0, memory: new Map() },
     future: []
   }))
   const { page, tab, query } = trail.current
@@ -484,7 +485,7 @@ function Root() {
   return (
     <MotionConfig
       transition={p.motion && !reduce ? undefined : { duration: 0 }}
-      reducedMotion={p.motion ? 'user' : 'always'}
+      reducedMotion={p.motion && !reduce ? 'never' : 'always'}
     >
       <Controls dark={dark}>
         {error ? (

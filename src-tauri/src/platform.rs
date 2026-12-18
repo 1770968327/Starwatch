@@ -104,6 +104,23 @@ pub fn link(text: &str) -> Result<()> {
     open::that(url.as_str())?;
     Ok(())
 }
+pub fn decode_paper(encoded: &str) -> Result<Vec<u8>> {
+    use base64::Engine;
+    ensure!(encoded.len() <= 48 * 1024 * 1024, "图片过大，请关闭配图后重试");
+    let png = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|_| anyhow!("图片数据无效"))?;
+    ensure!(
+        png.len() > 33 && png.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+            && png.ends_with(b"\0\0\0\0IEND\xaeB\x60\x82"),
+        "图片格式无效"
+    );
+    let width = u32::from_be_bytes(png[16..20].try_into()?);
+    let height = u32::from_be_bytes(png[20..24].try_into()?);
+    ensure!((1..=1440).contains(&width) && (1..=30000).contains(&height), "图片尺寸无效");
+    Ok(png)
+}
+
 pub fn host(app: &AppHandle, offline: bool, op: &str, data: Value) -> Result<Value> {
     if op == "event" {
         app.emit("tide-event", data)?;
@@ -152,14 +169,18 @@ pub fn host(app: &AppHandle, offline: bool, op: &str, data: Value) -> Result<Val
                 .and_then(|e| e.to_str())
                 .unwrap_or_default();
             ensure!(
-                matches!(ext, "md" | "csv") && Path::new(file).components().count() == 1,
+                matches!(ext, "md" | "csv" | "png") && Path::new(file).components().count() == 1,
                 "导出格式无效"
             );
+            let content = data["content"].as_str().ok_or_else(|| anyhow!("内容无效"))?;
+            let png = if ext == "png" { Some(decode_paper(content)?) } else { None };
             let mut dialog = rfd::FileDialog::new()
                 .set_title("巡星 · 导出")
                 .set_file_name(file)
                 .add_filter(
-                    if ext == "csv" {
+                    if ext == "png" {
+                        "PNG 长图"
+                    } else if ext == "csv" {
                         "CSV 表格"
                     } else {
                         "Markdown"
@@ -179,12 +200,7 @@ pub fn host(app: &AppHandle, offline: bool, op: &str, data: Value) -> Result<Val
                         .is_some_and(|e| e.eq_ignore_ascii_case(ext)),
                     "请选择 .{ext} 文件"
                 );
-                std::fs::write(
-                    path,
-                    data["content"]
-                        .as_str()
-                        .ok_or_else(|| anyhow!("内容无效"))?,
-                )?;
+                std::fs::write(path, png.as_deref().unwrap_or_else(|| content.as_bytes()))?;
                 return Ok(true.into());
             }
             return Ok(false.into());

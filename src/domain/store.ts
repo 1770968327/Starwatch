@@ -88,6 +88,7 @@ export function preferences(raw: Partial<Preferences>): Preferences {
     aiProvider: p.aiProvider,
     codexModel: p.codexModel,
     codexAutoTranslate: bool(p.codexAutoTranslate),
+    codexDaily: bool(p.codexDaily),
     aiUrl: aiUrl.href,
     aiModel: p.aiModel,
     autoTranslate: bool(p.autoTranslate)
@@ -108,6 +109,9 @@ export function validateKey(key: Secret, raw: string) {
     }
     if (!/^[A-Za-z0-9_-]{12,128}$/.test(value)) throw Error('企业微信 Webhook 缺少有效的 key')
     return value
+  } else if (key === 'x') {
+    token = token.replace(/^Bearer\s+/i, '').trim()
+    if (!/^[A-Za-z0-9._~+%/=-]{24,1024}$/.test(token)) throw Error('请输入有效的 X API Bearer Token')
   } else if (key === 'ai') {
     token = token
       .replace(/^Bearer\s+/i, '')
@@ -267,7 +271,12 @@ export class NewsStore {
     }
   }
   keys() {
-    return { wecom: !!this.secret('wecom'), server: !!this.secret('server'), ai: !!this.secret('ai') }
+    return {
+      wecom: !!this.secret('wecom'),
+      server: !!this.secret('server'),
+      ai: !!this.secret('ai'),
+      x: !!this.secret('x')
+    }
   }
   configure(input: Changes) {
     const old = this.prefs(),
@@ -283,7 +292,7 @@ export class NewsStore {
         this.secret('ai')
       )
         throw Error('更换模型服务商时，请重新输入密钥')
-      for (const key of ['wecom', 'server', 'ai'] as const) {
+      for (const key of ['wecom', 'server', 'ai', 'x'] as const) {
         if (input.keys?.[key] === undefined) continue
         const value = validateKey(key, input.keys[key]!)
         this.set('secret.' + key, value ? this.vault.encrypt(value) : '')
@@ -293,6 +302,8 @@ export class NewsStore {
           throw Error('请先配置推送密钥，或关闭对应通道')
       if (p.aiProvider === 'api' && p.autoTranslate && !this.secret('ai')) throw Error('请先配置模型密钥')
       if (apiChanged) this.stmt("DELETE FROM settings WHERE k='ai.check'").run()
+      if (input.keys?.x !== undefined)
+        this.stmt("DELETE FROM settings WHERE k IN ('x.cursor','x.report','x.batchSince')").run()
       if (codexChanged) this.stmt("DELETE FROM settings WHERE k='codex.check'").run()
       this.set('prefs', p)
     })
@@ -374,6 +385,8 @@ export class NewsStore {
         )
         const doc = { ...item, published: Math.min(prior.published, item.published) }
         if (!changed) {
+          if (prior.xComments && !item.xComments) doc.xComments = prior.xComments
+          if (prior.xReply?.context && !item.xReply?.context) doc.xReply = prior.xReply
           doc.summary = doc.summary || prior.summary
           doc.image = doc.image || prior.image
         }

@@ -163,7 +163,11 @@ async function checkDefault() {
 try {
   await start()
   await size(1392, 890)
-  assert.equal(await page.locator('.topics .nav-icon').count(), 7)
+  assert.equal(await page.locator('.sidebar .topics, .sidebar [aria-label="新闻分类"]').count(), 0)
+  assert.equal(
+    await page.locator('.sidebar nav').first().locator('button').first().getAttribute('aria-label'),
+    '新闻简报'
+  )
   assert.equal(
     await page.locator('.sidebar nav').first().locator('button').nth(1).getAttribute('aria-label'),
     'X 关注'
@@ -172,7 +176,7 @@ try {
   await tap('收起侧栏')
   await checkSidebarFooter()
   await tap('展开侧栏')
-  await tap('大模型')
+  await tap('实时快讯')
   const first = page.locator('.story-body').first()
   await first.waitFor()
   const h = await first.evaluate((el) => el.offsetHeight)
@@ -218,7 +222,7 @@ try {
   await expectSize('.nav-item', 17)
   await size(940, 610)
   await shot('max-settings')
-  await tap('大模型')
+  await tap('实时快讯')
   await expectSize('.story h3', 22)
   await shot('max-news')
   await page.keyboard.press('Alt+ArrowLeft')

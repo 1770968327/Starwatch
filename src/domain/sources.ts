@@ -1,4 +1,5 @@
 import type { Source } from '../shared/model'
+import { newChannels } from '../shared/channels'
 import { xDefaults } from '../shared/official'
 function source(
   id: string,
@@ -12,6 +13,7 @@ function source(
 }
 export const builtins: Source[] = [
   ...xDefaults,
+  ...newChannels,
   source(
     'codex',
     'Codex 更新日志',

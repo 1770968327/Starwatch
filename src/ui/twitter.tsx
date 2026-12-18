@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Input, Modal, Select } from './controls'
 import { ArrowUpRight, AtSign, RefreshCw, UserPlus, Zap } from 'lucide-react'
-import { officialX, xIndex } from '../shared/official'
+import { officialX, xIndex, isExpertX, isCompanyX } from '../shared/official'
 import { ago, dateKey, matches, type Source } from '../shared/model'
 import { SourceIcon, useDesk } from './common'
 
@@ -65,6 +65,77 @@ export function AddTwitter() {
   )
 }
 
+function ReplyOptions() {
+  const { data, update, now, sync, refresh } = useDesk()
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const configured = data.secrets.x
+  const save = async (token: string) => {
+    setBusy(true)
+    try {
+      if (await update({}, { x: token })) {
+        setOpen(false)
+        setValue('')
+        if (token && !sync) refresh()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="reply-options">
+      <button className="link" onClick={() => setOpen(true)}>
+        重要回复 · {configured ? '已接入 X API' : '公开讨论'}
+      </button>
+      <small>
+        {data.xReport
+          ? ago(data.xReport.time, now) + ' · ' + data.xReport.text
+          : '公开帖只展示部分讨论，可能漏掉本人在其他帖子下的回复。'}
+      </small>
+      <Modal
+        open={open}
+        title="重要回复"
+        width={480}
+        cancelText="取消"
+        okText="保存并查询"
+        confirmLoading={busy}
+        okButtonProps={{ disabled: !value.trim() || !!sync }}
+        onOk={() => void save(value)}
+        onCancel={() => {
+          if (!busy) {
+            setValue('')
+            setOpen(false)
+          }
+        }}
+      >
+        <div className="v-fields">
+          <p>公开讨论会随同步检查近期帖文。本人答复单独列出，其他人的有用评论附在原帖下。</p>
+          <label>
+            补充查询 · X API Bearer Token（可选）
+            <Input
+              type="password"
+              autoComplete="off"
+              maxLength={1035}
+              value={value}
+              placeholder={configured ? '令牌已加密保存，输入可更换' : '输入 X 开发者应用的令牌'}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </label>
+          <small>
+            仅向 api.x.com 查询已启用账号本人的公开回复。首次查近 24 小时，随后随同步增量查询，通常间隔至少 30
+            分钟。X 可能按用量收费，需有近期搜索权限。令牌由 Windows 加密保存。
+          </small>
+          {configured && (
+            <Button disabled={busy || !!sync} onClick={() => void save('')}>
+              移除令牌，仅同步公开讨论
+            </Button>
+          )}
+        </div>
+      </Modal>
+    </div>
+  )
+}
 export function TwitterPanel({
   sources,
   selected,
@@ -99,7 +170,7 @@ export function TwitterPanel({
     : !prefs.interval
       ? '当前仅手动同步'
       : priority
-        ? '官方 X 新帖最高优先级，不占普通快讯额度' + (prefs.quiet ? '，遵守免打扰时段' : '')
+        ? '四个重点产品的官方 X 新帖优先，其他账号共用普通额度' + (prefs.quiet ? '，遵守免打扰时段' : '')
         : prefs.singleAlert && sent >= prefs.maxAlerts
           ? '今日普通快讯已达上限，新帖仍会同步'
           : '新帖与普通快讯共用每日 ' + prefs.maxAlerts + ' 条限额'
@@ -114,11 +185,15 @@ export function TwitterPanel({
                 <Select
                   value={selected?.id || ''}
                   onChange={choose}
+                  showSearch
                   variant="borderless"
                   aria-label="筛选 X 账号"
                   options={[
                     { label: '全部账号', value: '' },
-                    ...sources.map((s) => ({ label: s.name, value: s.id }))
+                    ...sources.map((s) => ({
+                      label: s.name + (isCompanyX(s.id) ? ' · 官方' : isExpertX(s.id) ? ' · 核心人物' : ''),
+                      value: s.id
+                    }))
                   ]}
                 />
               ) : (
@@ -177,6 +252,7 @@ export function TwitterPanel({
             ))}
           </div>
         )}
+        <ReplyOptions />
         <div className="twitter-index">
           <AtSign size={14} />
           <span>{reminder}。首次同步不提醒，公开主页可能有延迟或漏帖。</span>

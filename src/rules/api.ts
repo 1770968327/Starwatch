@@ -1,4 +1,5 @@
 import { sync, task, host, emit, Bytes, reply } from './bridge'
+import { morningText, paperFrom } from '../shared/daily'
 import { accountOf } from '../domain/twitter'
 import { NewsService } from '../domain/service'
 import { CodexCli } from '../domain/codex'
@@ -34,6 +35,7 @@ function boot(version: string, selfCheck: boolean) {
       images: false,
       autoTranslate: false,
       codexAutoTranslate: false,
+      codexDaily: false,
       morning: false,
       weekly: false,
       breaking: false,
@@ -88,6 +90,7 @@ function boot(version: string, selfCheck: boolean) {
     if (!s) throw Error('该账号未订阅')
     return host('link', 'https://x.com/' + accountOf(s.url))
   })
+  handle('makeDaily', () => svc.daily.run(Date.now(), svc.news()))
   handle('refresh', () => svc.refresh())
   handle('read', (ids, v, openedId) => store.mark(ids, 'readAt', v === true, openedId))
   handle('clearHistory', () => store.clearHistory())
@@ -138,7 +141,7 @@ function boot(version: string, selfCheck: boolean) {
     const n =
       type === 'story'
         ? storyNotice(svc.get(id!), 'manual')
-        : briefNotice(type, svc.news(), Date.now(), store.prefs())
+        : briefNotice(type, svc.news(), Date.now(), store.prefs(), svc.daily.current(Date.now()))
     if (!n.items.length) throw Error('本期没有新闻')
     try {
       return await svc.notifier.dispatch(ch, { ...n, type: 'manual' })
@@ -160,6 +163,21 @@ function boot(version: string, selfCheck: boolean) {
             (s) => '## ' + titleOf(s) + '\n\n' + s.sourceName + ' · ' + dateKey(s.published) + '\n\n' + s.url
           )
           .join('\n\n')
+    } else if (type === 'morning') {
+      const paper = paperFrom(
+        svc.daily.current(now),
+        svc.news(),
+        now,
+        store.prefs(),
+        new Set(
+          store
+            .sources()
+            .filter((s) => s.group === 'official')
+            .map((s) => s.id)
+        )
+      )
+      if (!paper.cards.length) throw Error('本期没有新闻')
+      md = morningText(paper)
     } else {
       const brief = digest(type, svc.news(), now, store.prefs())
       if (!brief.items.length) throw Error('本期没有新闻')

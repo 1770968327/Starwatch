@@ -1,8 +1,8 @@
 import { AddTwitter, TwitterPanel } from './twitter'
-import { officialProduct, officialX, xIndex } from '../shared/official'
+import { officialProduct, officialX, xIndex, isCompanyX, isExpertX } from '../shared/official'
 import { overviewItems, recommend } from '../shared/overview'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
-import { useDialogs, Button, Popover, Segmented, Select, Switch } from './controls'
+import { useDialogs, Button, Popover, Select, Switch } from './controls'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowRight,
@@ -15,7 +15,6 @@ import {
   BellRing,
   Bookmark,
   BookOpenText,
-  CalendarClock,
   CheckCheck,
   ChevronDown,
   ChevronLeft,
@@ -28,7 +27,6 @@ import {
   RefreshCw,
   Rss,
   Search,
-  Send,
   SlidersHorizontal,
   Sunrise,
   TrendingUp,
@@ -40,12 +38,10 @@ import {
   ago,
   TOPICS,
   timeLabel,
-  clip,
   clock,
   cluster,
   dateKey,
   dateLabel,
-  digest,
   isChinese,
   matches,
   norm,
@@ -53,8 +49,7 @@ import {
   selectTop,
   summaryOf,
   titleOf,
-  type Cluster,
-  type Edition
+  type Cluster
 } from '../shared/model'
 import {
   Empty,
@@ -106,7 +101,7 @@ function Cover({ slides }: { slides: Cluster[] }) {
         >
           <span className="focus-label">
             <Zap size={14} fill="currentColor" strokeWidth={2} />
-            {officialX(s.source)
+            {isCompanyX(s.source)
               ? 'X 官方动态'
               : s.source.startsWith('x-')
                 ? 'X 关注'
@@ -394,7 +389,7 @@ function Filters({
   const modal = useDialogs()
   const twitter = page === 'twitter'
   const tabs = twitter
-    ? ['最新', '未读']
+    ? ['最新', '重要回复', '未读']
     : home
       ? ['推荐', 'X 动态', '官方更新', '最新', '未读']
       : ['最新', '未读', '推荐']
@@ -440,6 +435,7 @@ function Filters({
       }
     }
     if (high) pool = pool.filter((s) => s.score >= prefs.threshold)
+    if (twitter && order === '重要回复') pool = pool.filter((s) => s.xReply || s.xComments?.length)
     if (order === '未读') pool = pool.filter((s) => !s.readAt)
     if (page === 'history') return [...pool].sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0))
     if (page === 'saved') return [...pool].sort((a, b) => b.savedAt - a.savedAt)
@@ -700,11 +696,24 @@ function Filters({
                       <div className="story-inner">
                         <div className="story-meta">
                           <Info s={s} />
-                          {officialX(s.source) ? (
-                            <span className="official-label x-priority" title="官方 X 原创帖，最高优先级">
+                          {s.xReply && (
+                            <span className="official-label" title={s.xReply.context}>
+                              本人回复{s.xReply.to ? ' @' + s.xReply.to : ''}
+                            </span>
+                          )}
+                          {!!s.xComments?.length && (
+                            <span className="category-name">{s.xComments.length} 条社区评论</span>
+                          )}
+                          {isCompanyX(s.source) ? (
+                            <span
+                              className="official-label x-priority"
+                              title={officialX(s.source) ? '官方 X 动态，最高优先级' : '官方 X 动态'}
+                            >
                               <Zap size={12} fill="currentColor" />
                               官方
                             </span>
+                          ) : isExpertX(s.source) ? (
+                            <span className="category-name">核心人物</span>
                           ) : !post && officialProduct(s) ? (
                             <span className="official-label">官方</span>
                           ) : (
@@ -739,6 +748,9 @@ function Filters({
                             </span>
                           )}
                         </div>
+                        {post && s.xReply?.context && (
+                          <p className="reply-context truncate">上文 · {s.xReply.context}</p>
+                        )}
                         {post && !s.translated && !s.xArticle ? (
                           <h3 className="tweet-body">{s.summary || s.title}</h3>
                         ) : (
@@ -1110,74 +1122,5 @@ export function NewsPage({ query }: { query: string }) {
   )
 }
 
-export function Brief() {
-  const { items, prefs, now, read, share, go, data } = useDesk()
-  const [type, setType] = usePageState<Edition>('edition', 'morning')
-  const brief = useMemo(() => digest(type, items, now, prefs), [type, items, now, prefs])
-  const week = type === 'weekly'
-  const updated = data.lastSync || data.offlineSeed
-  const stamp = updated
-    ? (dateKey(updated) !== dateKey(now) ? dateLabel(updated) + ' ' : '') + clock(updated)
-    : ''
-  return (
-    <>
-      <Header
-        title="新闻简报"
-        sub={
-          <Segmented
-            value={type}
-            options={[
-              { label: '每日早报', value: 'morning' },
-              { label: '每周回顾', value: 'weekly' }
-            ]}
-            onChange={(v) => setType(v as Edition)}
-          />
-        }
-      >
-        {brief.items.length > 0 && <ExportButton type={type} />}
-        <Button
-          disabled={!brief.items.length}
-          onClick={() => share({ kind: type, label: brief.headline })}
-          icon={<Send size={14} />}
-          variant="default"
-        >
-          发送到手机
-        </Button>
-      </Header>
-      <div className={'brief-cover ' + (week ? 'week' : 'day')}>
-        <div>
-          <span>
-            {dateLabel(now, true)}
-            {stamp ? ' · ' + (data.lastSync ? '更新于 ' : '本地索引 ') + stamp : ''}
-          </span>
-          <h2>{week ? '一周回顾' : '今日早报'}</h2>
-          <p>
-            过去 {week ? '7 天' : '24 小时'} · {brief.items.length} 条精选报道
-          </p>
-        </div>
-        <button onClick={() => go('settings', 'notify')}>
-          <CalendarClock size={16} />
-          推送设置
-        </button>
-      </div>
-      <div className="brief-list">
-        {brief.items.map((s, i) => (
-          <article className="brief-item" key={s.id}>
-            <strong>{String(i + 1).padStart(2, '0')}</strong>
-            <button onClick={() => read(s, brief.items)}>
-              <div className="story-meta">
-                <Info s={s} />
-                <span className="category-name">{s.topic}</span>
-              </div>
-              <h3>{titleOf(s)}</h3>
-              <p>{clip(summaryOf(s), 175)}</p>
-            </button>
-            <Save s={s} />
-          </article>
-        ))}
-      </div>
-      {!brief.items.length && <Empty title="这个时段还没有报道" desc="试试每周回顾，或刷新订阅源。" />}
-    </>
-  )
-}
+export { Brief } from './brief'
 export { Reader } from './reader'

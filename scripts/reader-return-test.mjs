@@ -100,7 +100,11 @@ try {
     console.log('PASS', label, 'mouse back, Esc, read state, hover recovery, J, arrows and keyboard focus')
   }
   await checkList('X')
-  await page.getByRole('button', { name: '大模型', exact: true }).first().click()
+  await page.getByRole('button', { name: '实时快讯', exact: true }).first().click()
+  await page.getByRole('button', { name: '筛选新闻' }).click()
+  await page.getByText('全部分类', { exact: true }).first().click()
+  await page.getByRole('option', { name: '大模型', exact: true }).click()
+  await page.keyboard.press('Escape')
   await page.locator('.news-list .story[data-source=aibase]').first().waitFor()
   await page.waitForTimeout(420)
   await checkList('news')

@@ -52,6 +52,8 @@ const api: NewsApi = {
   open: (id) => invoke('open', id),
   test: (c) => invoke('test', c),
   share: (c, t, id) => invoke('share', c, t, id),
+  makeDaily: () => invoke('makeDaily'),
+  saveLongImage: (png, stamp) => invoke('saveLongImage', png, stamp),
   export: (type) => invoke('export', type),
   control: (op) => invoke('control', op),
 

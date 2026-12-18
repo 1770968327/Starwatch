@@ -1,16 +1,20 @@
 # 巡星 Starwatch
 
-**Windows 上的个人 AI 行业阅读器** · v3.1.2 · Windows 10 / 11 x64 · Tauri 2 + Rust
+**Windows 上的个人 AI 行业阅读器** · v3.3.3 · Windows 10 / 11 x64 · Tauri 2 + Rust
 
 早上用一份简报了解 AI 行业，白天追踪官方发布和关注的 X 账号。遇到英文长文，可以在同一个窗口离线翻译全文，按段落对照阅读。
 
 [使用说明](docs/使用说明.txt) · [更新记录](CHANGELOG.md) · [隐私与数据](docs/PRIVACY.md) · [开发指南](docs/开发指南.md) · [版本管理](docs/版本管理教程.md) · [发布到 GitHub](docs/发布到GitHub.md)
 
-![巡星今日速览，汇集焦点报道、热门话题和实时快讯](docs/images/overview.png)
+**[下载安装版](https://github.com/1770968327/Starwatch/releases/latest/download/Starwatch-Setup.exe)** · [下载免安装版](https://github.com/1770968327/Starwatch/releases/latest/download/Starwatch.exe) · [发行说明与校验文件](https://github.com/1770968327/Starwatch/releases/latest) · [GPL-3.0-only](LICENSE)
+
+![巡星每日早报，包含今日重点、来源原文与分组目录](docs/images/overview.png)
+
+*每日早报界面示例。图中的新闻和回复为测试数据。*
 
 ## 下载与运行
 
-登录有访问权限的 GitHub 账号，在[最新发行版](https://github.com/1770968327/Starwatch/releases/latest)的 **Assets** 中任选一种。两个版本使用同一份应用程序，均包含中英文字体和离线翻译模型。
+无需登录 GitHub。两个版本使用同一份应用程序，均包含中英文字体和离线翻译模型。
 
 | 版本 | 下载文件 | 使用方式 |
 | --- | --- | --- |
@@ -28,7 +32,7 @@
 
 打开「X 关注」管理账号，在「我的关注」添加关键词。需要手机提醒时，到「推送设置」配置企业微信群机器人或 Server 酱，先发送测试消息。
 
-> v3.1.2 的 Windows 程序尚未进行代码签名。若出现[系统提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，请先确认仓库和发布者可信，再按[校验步骤](docs/发布到GitHub.md)核对 SHA-256。
+> v3.3.3 的 Windows 程序尚未进行代码签名。若出现[系统提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，请先确认仓库和发布者可信，再按[校验步骤](docs/发布到GitHub.md)核对 SHA-256。
 
 **换电脑**　程序与个人数据分开保存。只下载 EXE 时，收藏、订阅和设置不会从另一台电脑自动同步。需要在线摘要、手机推送或 Codex CLI 时，在新电脑上重新配置相应服务。详见[备份与隐私说明](docs/PRIVACY.md)。
 
@@ -38,14 +42,21 @@
 
 | 入口 | 用法 |
 | --- | --- |
-| 今日速览 | 优先看关注的 X 原帖和 Codex、Gemini、DeepSeek、Claude 官方动态。相似事件合并展示，可展开查看不同报道。 |
-| X 关注 | 默认关注四个官方账号、Tibo 和 Anatoli Kopadze。官方新帖优先提醒，遵守免打扰设置，首次同步不补发。 |
+| 新闻简报 | 默认启动页。中文概括搭配来源原文，展开「本期来源」查看占比，点账号跳到报道，多篇时可用方向键选择。支持导出整期 PNG 长图、Markdown 和每周回顾。 |
+| X 关注 | 内置 28 个公开账号，支持搜索。优先查看官方账号与核心人物的本人答复，社区评论独立标注。首次同步不补发。 |
+| 今日速览 | 查看关注的 X 原帖和产品官方动态。相似事件合并展示。新闻列表的「筛选 → 领域」可按分类查看。 |
 | 订阅源 | 管理内置来源，添加公开 RSS 或 Atom 订阅，调整相关度和推广过滤，屏蔽特定发布方。 |
 | 阅读页 | 在应用窗口内查看正文和目录。用「离线全文」翻译英文文章，切换中文、原文或双语对照，保留表格和代码。 |
 | GitHub 项目 | 按 UI、功能、SEO、GEO 等用途筛选项目，查看近 14 天净增至少 2,000 星的飙升项目和经典工具。 |
 | 设置 | 分别调整中英文字体、界面字号、标题和正文大小。可选 Codex CLI 或兼容 API，切换模型、测试延迟、查看用量。 |
 
 按 `Ctrl + K` 搜索，`Esc` 返回列表，`Ctrl + ,` 打开设置。点击右上角双下箭头可收起到托盘。自动同步和提醒需要程序保持运行，休眠、断网或来源限流会影响时效。
+
+在设置中选择已登录的 Codex CLI 和模型后，巡星默认在每天的早报时间整理一次。可在早报页单独关闭自动整理。应用需要保持运行或在当天稍后启动。自动整理遵守 Codex 用量保护，手动重新整理会额外调用一次。未配置或服务不可用时显示本地选编。早报的来源卡由原文摘录与可用配图排版生成。
+
+早报从最近 24 小时选取最多 72 条候选，按 X 官方与核心人物 50%、官网 30%、媒体 15%、社区和未证实线索 5% 筛选。优先保留重要回复。每期上限 30 条，单个媒体订阅最多 3 条。按可用材料取整，一手来源优先补位。原文取自订阅内容，中文来源保留中文。已有当期可按「重新整理」应用新规则。
+
+内置产品更新包含 Cursor、Windsurf / Devin Desktop、Claude Code 和 Copilot。模型、开发者工具与创作工具覆盖 Grok、Kimi、GLM、Qwen、MiniMax、Mistral、MCP、Skills、LangChain、Runway、Figma 等。社区订阅包括 Hacker News 与 Reddit，访问受限时保留上次成功的内容。可在「订阅源」中管理来源。
 
 公开 X 主页可能缺帖，受登录或付费限制的文章可能只有节选。相关度、去重和推广识别可能误判。GitHub 星数按页面显示的统计日期计算，遇到「今天的星数快照尚未发布」时可先看上一期数据。
 
@@ -101,4 +112,6 @@ npm.cmd run test:ui
 
 界面使用 [React](https://github.com/facebook/react)、[shadcn/ui](https://github.com/shadcn-ui/ui)、[Tailwind CSS 4](https://github.com/tailwindlabs/tailwindcss)、[Motion](https://github.com/motiondivision/motion) 和 [Lucide](https://github.com/lucide-icons/lucide)。内置[霞鹜 975 圆体](https://github.com/lxgw/975Yuan)、[Nunito](https://fontsource.org/fonts/nunito) 与 [OPUS-MT 英译中模型](https://huggingface.co/Xenova/opus-mt-en-zh)。另见[封面生成记录](assets/生成记录.md)。
 
-项目当前为 `UNLICENSED`，尚未授予公开开源许可。第三方软件、字体、模型和媒体内容遵循各自条款。随包许可可在「设置 → 关于」中查看。
+自 v3.3.3 起，巡星自有代码按 [GNU 通用公共许可证第三版](LICENSE)（`GPL-3.0-only`）发布，不提供任何担保。分发修改后的程序时，请遵守 GPL 第三版并提供相应源码。可下载 [v3.3.3 对应源码](https://github.com/1770968327/Starwatch/archive/refs/tags/v3.3.3.zip)，或在各发行版的 **Assets** 中选择 **Source code**。
+
+第三方软件、字体、模型和媒体内容遵循各自条款。随包许可见「设置 → 关于 → 许可清单」。旧版保留原发布内容及历史记录。

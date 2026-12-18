@@ -1,7 +1,8 @@
+import { replyEntry } from './replies'
 import { load } from 'cheerio/slim'
 import { DAY, isChinese, teaser, type Source, type Story } from '../shared/model'
 import { classify, clean, hash, eventKey } from './parse'
-import { officialX } from '../shared/official'
+import { officialX, isCompanyX, isExpertX, xIndex } from '../shared/official'
 import type { request } from '../rules/http'
 
 export function accountOf(input: string) {
@@ -54,7 +55,7 @@ export function twitterPosts(html: string, source: Source, now = Date.now()): St
         .match(/\breposted\b|\bretweeted\b|转帖|转发/i)
     )
       continue
-    if (row.find('[data-testid="replyIndicator"]').length) continue
+    const indicator = row.find('[data-testid="replyIndicator"]')
     const link = row.find('a[href*="/status/"]').first()
     const match = status(link.attr('href') || '')
     if (!match || match[1].toLowerCase() !== account) continue
@@ -88,17 +89,24 @@ export function twitterPosts(html: string, source: Source, now = Date.now()): St
     const body = preview.length
       ? preview.join('\n')
       : message.text().split(/\n+/).map(clean).filter(Boolean).join('\n')
-    if (
-      /^@[A-Za-z0-9_]{1,15}\b/.test(body) ||
-      /(?:replying to\s*@|回复\s*@|回覆\s*@)/i.test(row.text().slice(0, 160))
-    )
-      continue
+    const addressed = /^(?:@([A-Za-z0-9_]{1,15})\b)/.exec(body)
+    const response = /(?:replying to|回复|回覆)\s*@(\w{1,15})\b/i.exec(row.text().slice(0, 180))
+    const mention =
+      addressed &&
+      addressed[1].toLowerCase() !== account &&
+      !/^@\w+\s+(?:\+|&|and\b|is\b|was\b|has\b|just\b|started\b)/i.test(body)
+    const replying = !!(indicator.length || mention || response)
     const image = row.find('img[src^="https://pbs.twimg.com/media/"]').first().attr('src')
     const video = row.find('video,[data-testid="videoPlayer"]').length > 0
     if (!body && !image && !video) continue
     valid++
     const published = postTime(id, link.find('time').attr('datetime'))
     if (published > now + 60000 || published < now - 45 * DAY) continue
+    if (replying) {
+      const reply = replyEntry(source, id, body, published, { to: response?.[1] || addressed?.[1] }, image)
+      if (reply) posts.set(id, reply)
+      continue
+    }
     const url = 'https://x.com/' + account + '/status/' + id
     const summary = body || (video ? '这条帖文包含视频，可在 X 查看。' : '这条帖文包含图片。')
     const title = teaser(summary.split('\n')[0], 92)
@@ -111,6 +119,10 @@ export function twitterPosts(html: string, source: Source, now = Date.now()): St
     if (product) {
       extra.score = 99
       extra.reasons.unshift('官方 X 原创帖 · 最高优先级')
+    }
+    if (!product && (isCompanyX(source.id) || isExpertX(source.id))) {
+      extra.score = Math.max(extra.score, isCompanyX(source.id) ? 86 : 82)
+      extra.reasons.unshift(isCompanyX(source.id) ? '官方账号动态' : '核心人物发言')
     }
     posts.set(id, {
       ...extra,
@@ -139,6 +151,9 @@ export function twitterPosts(html: string, source: Source, now = Date.now()): St
 
 export async function twitterFeed(source: Source, fetch: typeof request, now = Date.now()): Promise<Story[]> {
   const account = profile(source.url)
-  const result = await fetch('https://x.com/' + account, { timeout: 11000, redirects: 0 })
+  const result = await fetch('https://x.com/' + (xIndex.get(source.id)?.handle || account), {
+    timeout: 11000,
+    redirects: 0
+  })
   return twitterPosts(result.data.toString('utf8'), source, now)
 }

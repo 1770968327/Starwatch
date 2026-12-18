@@ -1,5 +1,6 @@
 import { randomUUID } from '../rules/crypto'
-import { officialX } from '../shared/official'
+import { paperFrom, type DailyIssue } from '../shared/daily'
+import { officialX, isCompanyX, isExpertX } from '../shared/official'
 import {
   CHANNELS,
   DAY,
@@ -41,7 +42,9 @@ export function storyNotice(item: Story, type: 'breaking' | 'manual'): Notice {
     title:
       (type === 'breaking'
         ? item.source.startsWith('x-')
-          ? (officialX(item.source) ? 'X 官方 · ' : '') + item.sourceName + ' 发布新帖 · '
+          ? (officialX(item.source) ? 'X 官方 · ' : '') +
+            item.sourceName +
+            (item.xReply ? ' 回复 · ' : ' 发布新帖 · ')
           : '重要快讯 · '
         : '巡星 Starwatch · ') + titleOf(item),
     detail: teaser(summaryOf(item), 135) || item.sourceName,
@@ -53,9 +56,16 @@ export function briefNotice(
   type: 'morning' | 'weekly',
   items: Cluster[],
   now: number,
-  prefs: Preferences
+  prefs: Preferences,
+  issue?: DailyIssue
 ): Notice {
-  const { headline, items: top } = digest(type, items, now, prefs)
+  let { headline, items: top } = digest(type, items, now, prefs)
+  if (type === 'morning' && issue && dateKey(issue.at) === dateKey(now)) {
+    const paper = paperFrom(issue, items, now, prefs, new Set())
+    const ordered = [...new Set([...paper.focus, ...paper.cards])]
+    top = ordered.map((c) => ({ ...c.story, translated: c.title, synopsis: c.body }))
+    if (top.length) headline = '巡星 AI 早报 · ' + titleOf(top[0])
+  }
   return {
     type,
     title: headline,
@@ -92,7 +102,8 @@ export function plan(
   items: Cluster[],
   recent: Set<string>,
   journal: Journal,
-  official: Set<string>
+  official: Set<string>,
+  issue?: DailyIssue | null
 ) {
   if (quietAt(p, now)) return []
   const day = dateKey(now),
@@ -117,6 +128,7 @@ export function plan(
         .sort((a, b) => b.published - a.published)
     : []
   const reserved = new Set(urgent.flatMap((s) => (s.coverage ? [s.event, s.coverage] : [s.event])))
+  const keyReply = (s: Story) => Number(!!s.xReply && (isExpertX(s.source) || isCompanyX(s.source)))
   const breaking = items
     .filter(
       (s) =>
@@ -140,6 +152,7 @@ export function plan(
     )
     .sort(
       (a, b) =>
+        keyReply(b) - keyReply(a) ||
         Number(followed(b)) - Number(followed(a)) ||
         Number(matches(b, p.watches)) - Number(matches(a, p.watches)) ||
         b.score - a.score ||
@@ -163,6 +176,7 @@ export function plan(
       break
     }
     for (const type of ['morning', 'weekly'] as const) {
+      if (type === 'morning' && issue === null) continue
       if (!p[type] || !scheduled(p[type === 'morning' ? 'morningAt' : 'weeklyAt'], now)) continue
       if (type === 'weekly' && new Date(now).getDay() !== 0) continue
       const key = [channel, type, day].join('|')
@@ -181,7 +195,8 @@ export function plan(
           !all.some((task) => task.channel === channel && task.msg.items.some((i) => i.event === s.event))
         )
       })
-      const msg = briefNotice(type, fresh, now, p)
+      const msg = briefNotice(type, fresh, now, p, issue || undefined)
+      if (channel === 'wecom') msg.items = fitNotice(msg, 4030)
       if (msg.items.length) all.push({ key, msg, channel, at: now })
     }
     if (!p.breaking || queued) continue
@@ -216,11 +231,22 @@ function plain(s: string) {
 function link(s: Story) {
   return s.url.replace(/\(/g, '%28').replace(/\)/g, '%29')
 }
+function fitNotice(msg: Notice, limit: number) {
+  let remaining = limit - Buffer.byteLength('**' + plain(clip(msg.title, 95)) + '**')
+  return msg.items.filter((item, i) => {
+    const size = Buffer.byteLength(
+      '\n\n' + (i + 1) + '. ' + plain(clip(titleOf(item), 76)) + ' · ' + plain(clip(item.sourceName, 24))
+    )
+    if (size > remaining) return false
+    remaining -= size
+    return true
+  })
+}
 export function markdown(msg: Notice, limit: number) {
   const body = '**' + plain(clip(msg.title, 95)) + '**'
   if (!msg.items.length) return body + '\n\n' + plain(msg.detail)
   const oneStory = !!msg.storyId && msg.items.length === 1
-  const rows = msg.items.map((item, i) => {
+  const rows = (oneStory ? msg.items : fitNotice(msg, limit)).map((item, i) => {
     const name = plain(clip(item.sourceName, 24))
     const text = oneStory ? '查看原文' : plain(clip(titleOf(item), 76))
     const start = '\n\n' + (oneStory ? '' : i + 1 + '. '),
@@ -335,7 +361,7 @@ export class Notifier {
       throw Error(info)
     }
   }
-  async run(now: number, stories: Cluster[], official: Set<string>) {
+  async run(now: number, stories: Cluster[], official: Set<string>, issue?: DailyIssue | null) {
     if (this.busy) return false
     this.busy = true
     try {
@@ -343,7 +369,7 @@ export class Notifier {
       const recent = new Set(this.store.get<string[]>('recent', []))
       const history = this.store.get<Journal>('journal', {})
       for (const [k, v] of Object.entries(history)) if (now - v.stamp > 8 * DAY) delete history[k]
-      const tasks = plan(now, p, stories, recent, history, official)
+      const tasks = plan(now, p, stories, recent, history, official, issue)
       for (const { key, msg, channel } of tasks) {
         if (!this.store.prefs().channels[channel]) continue
         const priority = msg.type === 'breaking' && !!officialX(msg.items[0]?.source)

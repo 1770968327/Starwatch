@@ -5,6 +5,8 @@ export const RATE_DATE = '2026-12-15'
 export const purposes = {
   summary: '手动摘要',
   auto: '自动摘要',
+  daily: '图文早报',
+  dailyAuto: '自动早报',
   regenerate: '重新生成',
   body: '全文翻译',
   probe: '延迟测试'

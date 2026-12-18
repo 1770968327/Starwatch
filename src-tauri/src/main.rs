@@ -38,8 +38,10 @@ fn view(args: &[String]) -> &'static str {
         "twitter"
     } else if args.iter().any(|a| a == "--github") {
         "github"
-    } else {
+    } else if args.iter().any(|a| a == "--home") {
         "home"
+    } else {
+        "brief"
     }
 }
 fn reveal(app: &AppHandle, event: Option<Value>) {
@@ -174,6 +176,26 @@ async fn run(
             .map(|_| Value::Null)
             .map_err(|_| "无法移动窗口".into()),
         "fonts" => Ok(json!(platform::fonts())),
+        "saveLongImage" => {
+            let app = window.app_handle().clone();
+            let offline = state.offline;
+            let dir = state.dir.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let encoded = args[0].as_str().ok_or_else(|| "无效的长图".to_string())?;
+                if offline {
+                    // The isolated QA profile never opens native dialogs or writes to user documents.
+                    let png = platform::decode_paper(encoded).map_err(|e| e.to_string())?;
+                    fs::write(dir.join("daily-qa.png"), png).map_err(|e| e.to_string())?;
+                    return Ok(Value::Bool(true));
+                }
+                let stamp = args[1].as_str().filter(|v| v.len() == 8 && v.bytes().all(|c| c.is_ascii_digit()))
+                    .ok_or_else(|| "早报日期无效".to_string())?;
+                platform::host(&app, offline, "save", json!({
+                    "name":format!("巡星-AI早报-{stamp}.png"),
+                    "content": encoded
+                })).map_err(|e| e.to_string())
+            }).await.map_err(|_| "保存图片失败".to_string())?
+        }
         _ => state.engine.request(op, args).await,
     }
 }
@@ -300,7 +322,7 @@ fn main() {
             let page = view(&args);
             reveal(
                 app,
-                (page != "home").then(|| json!({"kind":"show","view":page})),
+                (page != "brief").then(|| json!({"kind":"show","view":page})),
             )
         }));
     }

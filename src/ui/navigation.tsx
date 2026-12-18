@@ -1,13 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
-import { motion, AnimatePresence } from 'motion/react'
+import { motion } from 'motion/react'
 import {
-  Layers3,
-  AppWindow,
-  CodeXml,
-  FlaskConical,
-  Cpu,
-  ChartNoAxesCombined,
-  ShieldCheck,
   PanelLeftClose,
   PanelLeftOpen,
   AtSign,
@@ -21,7 +14,6 @@ import {
   Radio,
   Rss,
   Settings,
-  ChevronDown,
   ArrowRight,
   FileText,
   Search,
@@ -32,14 +24,14 @@ import {
 } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog'
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from './components/ui/command'
-import { TOPICS, cluster, matches, searchable, norm, titleOf } from '../shared/model'
+import { cluster, matches, searchable, norm, titleOf } from '../shared/model'
 import { cx, useDesk, IconBtn } from './common'
 import { Tooltip } from './controls'
 const menu = [
-  { id: 'home', text: '今日速览', icon: Compass },
-  { id: 'twitter', text: 'X 关注', icon: AtSign },
-  { id: 'timeline', text: '实时快讯', icon: Radio },
   { id: 'brief', text: '新闻简报', icon: BookOpenText },
+  { id: 'twitter', text: 'X 关注', icon: AtSign },
+  { id: 'home', text: '今日速览', icon: Compass },
+  { id: 'timeline', text: '实时快讯', icon: Radio },
   { id: 'github', text: 'GitHub 项目', icon: GitBranch },
   { id: 'following', text: '我的关注', icon: Tags },
   { id: 'saved', text: '我的收藏', icon: Bookmark },
@@ -49,22 +41,8 @@ const bottom = [
   { id: 'sources', text: '订阅源', icon: Rss },
   { id: 'settings', text: '设置', icon: Settings }
 ] as const
-const categories = {
-  大模型: Layers3,
-  产品应用: AppWindow,
-  开源项目: CodeXml,
-  前沿研究: FlaskConical,
-  算力硬件: Cpu,
-  商业动态: ChartNoAxesCombined,
-  政策安全: ShieldCheck
-}
 export function Sidebar({ compact, collapse }: { compact: boolean; collapse: () => void }) {
   const { page, items, go, data, prefs, tab } = useDesk()
-  const [topicsOpen, expandTopics] = useState(() => localStorage.getItem('topicsCollapsed') !== '1')
-  const categoryCount = useMemo(
-    () => Object.fromEntries(TOPICS.map((t) => [t, items.filter((s) => s.topic === t && !s.readAt).length])),
-    [items]
-  )
   const pushing = page === 'settings' && tab === 'notify'
   const counts = useMemo(
     () => ({
@@ -130,68 +108,9 @@ export function Sidebar({ compact, collapse }: { compact: boolean; collapse: () 
         )}
       </div>
       <div className="side-scroll">
-        <nav aria-label="速览与跟踪">{menu.slice(0, 5).map(Nav)}</nav>
+        <nav aria-label="简报与动态">{menu.slice(0, 5).map(Nav)}</nav>
         <div className="side-title">资料库</div>
         <nav aria-label="个人">{menu.slice(5).map(Nav)}</nav>
-        {compact ? (
-          <div className="side-title" />
-        ) : (
-          <button
-            className="side-title"
-            aria-expanded={topicsOpen}
-            aria-controls="topic-navigation"
-            onClick={() => {
-              localStorage.setItem('topicsCollapsed', topicsOpen ? '1' : '0')
-              expandTopics(!topicsOpen)
-            }}
-          >
-            新闻分类
-            <ChevronDown size={13} className={topicsOpen ? '' : '-rotate-90'} />
-          </button>
-        )}
-        <AnimatePresence initial={false}>
-          {(topicsOpen || compact) && (
-            <motion.nav
-              key="topics"
-              aria-label="新闻分类"
-              id="topic-navigation"
-              className="topics"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.16 }}
-            >
-              {TOPICS.map((t) => {
-                const Icon = categories[t]
-                return (
-                  <Tooltip title={compact ? t : null} placement="right" key={t}>
-                    <button
-                      className={cx('nav-item', page === t && 'selected')}
-                      aria-label={t}
-                      aria-current={page === t ? 'page' : undefined}
-                      onClick={() => go(t)}
-                    >
-                      {page === t && (
-                        <motion.span
-                          layoutId="nav-highlight"
-                          className="nav-highlight"
-                          transition={{ type: 'spring', damping: 32, stiffness: 385 }}
-                        />
-                      )}
-                      <Icon className="nav-icon" size={16} strokeWidth={page === t ? 2.05 : 1.75} />
-                      <span className="nav-label">{t}</span>
-                      {!!categoryCount[t] && (
-                        <span className="nav-count category-count" title="未读">
-                          {categoryCount[t] > 99 ? '99+' : categoryCount[t]}
-                        </span>
-                      )}
-                    </button>
-                  </Tooltip>
-                )
-              })}
-            </motion.nav>
-          )}
-        </AnimatePresence>
       </div>
       <nav className="side-bottom">
         {Nav(bottom[0])}

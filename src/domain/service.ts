@@ -5,6 +5,7 @@ import {
   cluster,
   visibleEntries,
   dateKey,
+  clock,
   type Progress,
   type Signal,
   type Source,
@@ -26,10 +27,12 @@ import { fetchArticle } from './article'
 import { parseFeed, hash, clean } from './parse'
 import { publicUrl, pool, request, publicError } from '../rules/http'
 import { NewsStore } from './store'
+import { DailyEditor } from './daily'
 import { translate, checkModel, modelFailure, summaryMessages, recordSummary } from './language'
 import { codexFailure, type CodexRunner } from './codex'
 import { localSummary, type LocalTranslator } from './local-language'
 import { Notifier, type Sender } from './delivery'
+import { collectReplies } from './replies'
 import { accountOf, twitterFeed } from './twitter'
 import { FullText } from './fulltext'
 import { UsageLedger, UsageDenied, type ConfirmUsage } from './usage'
@@ -61,6 +64,7 @@ export class NewsService {
   private fetch: typeof request
   private lastTick = -1
   notifier: Notifier
+  readonly daily: DailyEditor
   readonly full: FullText
   readonly usage: UsageLedger
   constructor(
@@ -69,6 +73,7 @@ export class NewsService {
   ) {
     this.notifier = new Notifier(store, hooks.send)
     this.fetch = hooks.fetch || request
+    this.daily = new DailyEditor(store, hooks.codex, () => hooks.event({ kind: 'change' }))
     this.usage = new UsageLedger(store, hooks.event, hooks.confirmUsage)
     hooks.codex?.track?.(this.usage)
     this.full = new FullText(store, {
@@ -88,13 +93,19 @@ export class NewsService {
   stop() {
     this.stopped = true
     this.testing?.controller.abort()
+    this.daily.stop()
     this.full.stop()
     this.hooks.codex?.stop()
     this.usage.stop()
   }
   async tick(now = Date.now()) {
     const pref = this.store.prefs()
-    if (pref.interval > 0 && now - this.store.get<number>('lastAttempt', 0) >= pref.interval * 60000) {
+    const lastAttempt = this.store.get<number>('lastAttempt', 0)
+    const refreshForEdition =
+      this.daily.due(now, pref) &&
+      (dateKey(lastAttempt) !== dateKey(now) ||
+        (clock(lastAttempt) < pref.morningAt && now - lastAttempt > 10 * 60000))
+    if (pref.interval > 0 && (refreshForEdition || now - lastAttempt >= pref.interval * 60000)) {
       await this.refresh()
       return
     }
@@ -105,6 +116,14 @@ export class NewsService {
     if (!this.store.get<number>('lastSync', 0)) return
     const sources = this.store.sources()
     const pref = this.store.prefs()
+    if (this.daily.due(now, pref) && !this.daily.busy) {
+      void this.daily
+        .run(now, this.news(), true)
+        .catch(() => {})
+        .finally(() => {
+          if (!this.stopped && (this.daily.current(now) || this.daily.error(now))) this.lastTick = -1
+        })
+    }
     // A user may disable a feed while alerts are queued for quiet hours. Re-enabling
     // the account starts a fresh eligibility window, including after a restart.
     const following = new Map(
@@ -122,7 +141,8 @@ export class NewsService {
         ),
         now
       ),
-      new Set(sources.filter((s) => s.group === 'official').map((x) => x.id))
+      new Set(sources.filter((s) => s.group === 'official').map((x) => x.id)),
+      this.daily.busy ? null : this.daily.current(now)
     )
     if (changed) this.hooks.event({ kind: 'change' })
   }
@@ -135,6 +155,10 @@ export class NewsService {
       entries,
       sources: this.store.sources().map(({ etag, modified, ...s }) => s),
       deliveries: this.store.logs(),
+      daily: this.daily.current(Date.now()),
+      dailyBusy: this.daily.busy,
+      dailyError: this.daily.busy ? '' : this.daily.error(Date.now()),
+      xReport: this.store.get('x.report', undefined),
       prefs: this.store.prefs(),
       lastSync: this.store.get('lastSync', 0),
       lastAttempt: this.store.get('lastAttempt', 0),
@@ -165,8 +189,8 @@ export class NewsService {
       const name = clean(input.name || '') || url.hostname
       if (name.length > 32) throw Error('名称最多 32 个字符')
       if (sources.some((s) => s.url === url.href)) throw Error('此订阅源已存在')
-      if (handle && sources.filter((s) => s.group === 'twitter').length >= 30)
-        throw Error('最多关注 30 个公开账号')
+      if (handle && sources.filter((s) => s.group === 'twitter').length >= 60)
+        throw Error('最多关注 60 个公开账号')
       if (!handle && sources.filter((s) => s.group === 'custom').length >= 50)
         throw Error('最多保留 50 个自定义订阅')
       const source: Source = handle
@@ -239,6 +263,7 @@ export class NewsService {
     const prev = this.store.get<number>('lastSync', 0)
     this.store.set('lastAttempt', now)
     const added: Story[] = []
+    const threads: Story[] = []
     const p: Progress = { done: 0, total: sources.length, failed: 0, added: 0 }
     const signal = () => {
       this.sync = { ...p }
@@ -248,12 +273,24 @@ export class NewsService {
     signal()
     await pool(sources, 6, async (original) => {
       const s = { ...original }
+      if (
+        s.id.startsWith('reddit-') &&
+        s.lastCheck &&
+        /429|请求过于频繁/.test(s.error || '') &&
+        now - s.lastCheck < 2 * HOUR
+      ) {
+        p.done++
+        p.failed++
+        signal()
+        return
+      }
       const headers: Record<string, string> = {}
       if (s.etag) headers['If-None-Match'] = s.etag
       if (s.modified) headers['If-Modified-Since'] = s.modified
       try {
         if (s.group === 'twitter') {
           const items = await twitterFeed(s, this.fetch, now)
+          threads.push(...items)
           const inserted = this.store.transaction(() => this.store.ingest(items))
           // A post may surface several refreshes late. Fence off only the initial backlog.
           const baseline = s.followedSince ?? s.lastSuccess ?? now
@@ -305,7 +342,30 @@ export class NewsService {
       if (!prev && (p.done === Math.min(5, p.total) || p.done === Math.max(1, p.total - 3)))
         this.hooks.event({ kind: 'change' })
     })
-    if (p.failed < p.total) {
+    const accounts = this.store.sources().filter((s) => s.group === 'twitter' && s.enabled)
+    let extra = 0
+    if (accounts.length && !this.stopped) {
+      const replies = await collectReplies(
+        this.store,
+        this.fetch,
+        accounts,
+        threads.filter((t) => accounts.some((a) => a.id === t.source)),
+        now
+      ).catch(() => [] as Story[])
+      if (replies.length && !this.stopped) {
+        const inserted = this.store.transaction(() => this.store.ingest(replies))
+        extra = inserted.length
+        p.added += extra
+        if (prev)
+          added.push(
+            ...inserted.filter(
+              (r) =>
+                r.xReply && r.published >= (accounts.find((s) => s.id === r.source)?.followedSince ?? now)
+            )
+          )
+      }
+    }
+    if (p.failed < p.total || extra) {
       this.store.set('lastSync', Date.now())
       const recent = this.store.get<string[]>('recent', [])
       const events = added
@@ -318,13 +378,18 @@ export class NewsService {
       this.store.set('pruned', dateKey(now))
     }
     this.hooks.event({ kind: 'change' })
-    if (p.failed < p.total) {
+    if (p.failed < p.total || extra) {
       void this.alerts(Date.now()).catch(() => {})
       const newIds = new Set(added.map((s) => s.id))
       const candidates = this.news().filter(
         (s) => newIds.has(s.id) && !s.related.some((other) => !!other.translated || !newIds.has(other.id))
       )
-      void this.autoTranslate(candidates).catch(() => {})
+      void this.daily
+        .settled()
+        .then(() => {
+          if (!this.stopped) return this.autoTranslate(candidates)
+        })
+        .catch(() => {})
     }
     return p
   }
@@ -578,7 +643,22 @@ export class NewsService {
       const cut = /(?:…|\.{3})\s*(?:show more)?$/i.test(story.summary)
       return {
         kind: cut ? 'partial' : 'post',
-        blocks: [{ type: 'p', text: story.summary || story.title }],
+        blocks: [
+          ...(story.xReply?.context
+            ? [
+                {
+                  type: 'quote' as const,
+                  text:
+                    '上文' + (story.xReply.to ? ' · @' + story.xReply.to : '') + '\n' + story.xReply.context
+                }
+              ]
+            : []),
+          { type: 'p', text: story.summary || story.title },
+          ...(story.xComments || []).map((c) => ({
+            type: 'quote' as const,
+            text: '社区评论 · @' + c.handle + '\n' + c.text
+          }))
+        ],
         note: cut ? 'X 公开主页仅提供了部分帖文。' : undefined
       }
     }

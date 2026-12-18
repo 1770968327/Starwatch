@@ -4,7 +4,7 @@ export { filterReason, canAlert } from './quality'
 
 export const CHANNELS = ['desktop', 'server', 'wecom'] as const
 export type Channel = (typeof CHANNELS)[number]
-export type Secret = 'server' | 'wecom' | 'ai'
+export type Secret = 'server' | 'wecom' | 'ai' | 'x'
 export type Edition = 'morning' | 'weekly'
 export type EventType = Edition | 'breaking' | 'manual' | 'test'
 export const channelNames: Record<Channel, string> = {
@@ -64,6 +64,8 @@ export type Story = {
   event: string
   coverage?: string
   xArticle?: boolean
+  xReply?: { to?: string; context?: string; parentId?: string }
+  xComments?: { handle: string; text: string; id: string }[]
   precision?: 'day' | 'unknown'
   firstSeen?: number
   readAt: number
@@ -106,6 +108,7 @@ export interface Preferences extends Typography {
   aiProvider: SummaryProvider
   codexModel: string
   codexAutoTranslate: boolean
+  codexDaily: boolean
   aiUrl: string
   aiModel: string
   autoTranslate: boolean
@@ -138,6 +141,7 @@ export const defaults: Preferences = {
   aiProvider: 'api',
   codexModel: '',
   codexAutoTranslate: false,
+  codexDaily: true,
   aiUrl: 'https://api.deepseek.com/chat/completions',
   aiModel: 'deepseek-flash',
   autoTranslate: false
@@ -182,6 +186,10 @@ export const cloudPaused = (check?: ModelCheck) =>
   check?.status === 'auth' || check?.status === 'blocked' || check?.status === 'balance'
 export const codexPaused = (check?: ModelCheck) => cloudPaused(check) || check?.status === 'model'
 export interface Snapshot {
+  daily?: import('./daily').DailyIssue
+  dailyBusy?: boolean
+  dailyError?: string
+  xReport?: { time: number; text: string }
   modelCheck?: ModelCheck
   codexCheck?: ModelCheck
   codexProbes?: CodexProbe[]
@@ -276,7 +284,7 @@ export type NewsApi = {
   ) => Promise<import('./projects').ProjectBook>
   saveProject: (repo: string, value: boolean) => Promise<import('./projects').Project[]>
   openProject: (repo: string) => Promise<void>
-  initialView: 'home' | 'github' | 'twitter'
+  initialView: 'brief' | 'home' | 'github' | 'twitter'
   profile: (id: string) => Promise<void>
   snapshot: () => Promise<Snapshot>
   refresh: () => Promise<Progress>
@@ -296,6 +304,8 @@ export type NewsApi = {
   open: (id: string) => Promise<void>
   test: (channel: Channel) => Promise<string>
   share: (channel: Channel, type: Edition | 'story', id?: string) => Promise<string>
+  makeDaily: () => Promise<void>
+  saveLongImage: (png: string, stamp: string) => Promise<boolean>
   export: (type: Edition | 'saved') => Promise<boolean>
   control: (
     op:

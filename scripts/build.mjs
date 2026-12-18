@@ -98,7 +98,15 @@ for (const result of results)
       dir = path.dirname(dir)
     }
   }
+const app = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 const notices = [
+  `巡星 Starwatch v${app.version} · ${app.license}`,
+  'Copyright (C) 2026 Starwatch contributors',
+  '巡星自有代码按 GNU 通用公共许可证第三版发布，不提供任何担保。第三方组件见文末各自许可。',
+  `对应源码 / Corresponding source: https://github.com/1770968327/Starwatch/archive/refs/tags/v${app.version}.zip`,
+  'Starwatch is free software. You may redistribute and modify it under version 3 only of the',
+  'GNU General Public License as published by the Free Software Foundation, without any warranty.',
+  fs.readFileSync('LICENSE', 'utf8'),
   '巡星 Starwatch · Third-party notices',
   '\nLXGW 975 Yuan SC (霞鹜 975 圆体) · SIL OFL 1.1\nhttps://github.com/lxgw/975Yuan/tree/' +
     fontRevision +

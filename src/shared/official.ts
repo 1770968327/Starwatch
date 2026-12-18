@@ -1,7 +1,7 @@
 import type { Source, Story } from './model'
 
 export type Product = 'Codex' | 'Gemini' | 'DeepSeek' | 'Claude'
-export type Follow = { handle: string; name: string; product?: Product }
+export type Follow = { handle: string; name: string; product?: Product; role?: 'company' | 'person' }
 
 // Identity is tied to the canonical X handle, never the display name or a keyword in a story.
 export const follows: Follow[] = [
@@ -9,11 +9,36 @@ export const follows: Follow[] = [
   { handle: 'GeminiApp', name: 'Gemini', product: 'Gemini' },
   { handle: 'deepseek_ai', name: 'DeepSeek', product: 'DeepSeek' },
   { handle: 'claudeai', name: 'Claude', product: 'Claude' },
-  { handle: 'thsottiaux', name: 'Tibo' },
-  { handle: 'AnatoliKopadze', name: 'Anatoli Kopadze' }
+  { handle: 'thsottiaux', name: 'Tibo', role: 'person' },
+  { handle: 'AnatoliKopadze', name: 'Anatoli Kopadze' },
+  { handle: 'sama', name: 'Sam Altman', role: 'person' },
+  { handle: 'bcherny', name: 'Boris Cherny', role: 'person' },
+  { handle: 'OfficialLoganK', name: 'Logan Kilpatrick', role: 'person' },
+  { handle: 'karpathy', name: 'Andrej Karpathy', role: 'person' },
+  { handle: 'OpenAI', name: 'OpenAI', role: 'company' },
+  { handle: 'AnthropicAI', name: 'Anthropic', role: 'company' },
+  { handle: 'GoogleDeepMind', name: 'Google DeepMind', role: 'company' },
+  { handle: 'cognition', name: 'Windsurf / Devin', role: 'company' },
+  { handle: 'cline', name: 'Cline', role: 'company' },
+  { handle: 'Replit', name: 'Replit', role: 'company' },
+  { handle: 'github', name: 'GitHub', role: 'company' },
+  { handle: 'grok', name: 'Grok', role: 'company' },
+  { handle: 'Kimi_Moonshot', name: 'Kimi', role: 'company' },
+  { handle: 'Zai_org', name: 'GLM · Z.ai', role: 'company' },
+  { handle: 'Alibaba_Qwen', name: 'Qwen', role: 'company' },
+  { handle: 'MiniMax_AI', name: 'MiniMax', role: 'company' },
+  { handle: 'MistralAI', name: 'Mistral', role: 'company' },
+  { handle: 'LangChain', name: 'LangChain', role: 'company' },
+  { handle: 'vercel', name: 'Vercel', role: 'company' },
+  { handle: 'figma', name: 'Figma', role: 'company' },
+  { handle: 'runwayml', name: 'Runway', role: 'company' },
+  { handle: 'midjourney', name: 'Midjourney', role: 'company' }
 ]
 export const xIndex = new Map(follows.map((a) => ['x-' + a.handle.toLowerCase(), a]))
 export const officialX = (id: string) => xIndex.get(id)?.product
+// Only the original four product accounts bypass the ordinary notification limit.
+export const isCompanyX = (id: string) => !!officialX(id) || xIndex.get(id)?.role === 'company'
+export const isExpertX = (id: string) => xIndex.get(id)?.role === 'person'
 export const xDefaults: Source[] = follows.map((a) => ({
   id: 'x-' + a.handle.toLowerCase(),
   name: a.name + ' @' + a.handle,
@@ -35,6 +60,7 @@ export function officialProduct(s: Pick<Story, 'source' | 'title' | 'summary'>):
     case 'deepseek':
       return 'DeepSeek'
     case 'claude':
+    case 'claude-code':
     case 'gh-claude-code':
       return 'Claude'
     case 'openai':
