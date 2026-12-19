@@ -216,7 +216,7 @@ test('daily editor selects a whole issue, removes duplicates, rejects fabricated
   assert.equal(all.length, 30)
   const issue = { cards: all, model: 'editor', at: now }
   const paper = paperFrom(issue, source, now, cfg, new Set())
-  assert.equal(paper.focus.length, 3)
+  assert.equal(paper.focus.length, 6)
   assert.equal(paper.cards.at(-1).no, 30)
   assert.equal(paperFrom(issue, [], now, cfg, new Set()).cards.length, 0)
   const msg = briefNotice('morning', source, now, cfg, issue)
@@ -568,16 +568,22 @@ test('local and cached editions share the lead, export and notice without rewrit
   const original = structuredClone(cached)
   for (const issue of [undefined, cached]) {
     const paper = paperFrom(issue, stories, now, cfg, new Set())
+    assert.equal(paper.focus.length, 6)
+    assert.equal(new Set(paper.focus.map((c) => c.id)).size, 6)
     assert.deepEqual(
-      paper.focus.map((c) => c.id),
+      paper.focus.slice(0, 3).map((c) => c.id),
       [reset.id, gemini.id, gpt.id]
     )
-    assert.deepEqual(paper.cards.slice(0, 3), paper.focus)
+    assert.deepEqual(paper.cards.slice(0, 3), paper.focus.slice(0, 3))
     assert.equal(paper.groups[0].cards.length, 3)
     assert.equal(paper.cards.length, 30)
     assert.equal(paper.focus[0].supplement, !!issue)
     assert.match(morningText(paper), /今日重点\s+- Tibo 预告额度重置/)
-    assert.equal(briefNotice('morning', stories, now, cfg, issue).items[0].id, reset.id)
+    assert.equal(morningText(paper).split('## ')[1].match(/^- /gm).length, 6)
+    const notice = briefNotice('morning', stories, now, cfg, issue)
+    assert.equal(notice.items[0].id, reset.id)
+    assert.equal(notice.detail.split('  /  ').length, 6)
+    assert.equal(briefNotice('weekly', stories, now, cfg, issue).detail.split('  /  ').length, 3)
   }
   assert.deepEqual(cached, original)
   const muted = paperFrom(cached, stories, now, { ...cfg, blocked: ['reset', 'Gemini'] }, new Set())
@@ -595,6 +601,7 @@ test('edited launch text and uncertainty survive merging, filtered stories stay 
   )
   const paper = paperFrom({ cards, at: now, model: 'editor' }, stories, now, cfg, new Set())
   assert.equal(paper.focus[0].title, entry(3).title)
+  assert.equal(paper.focus.length, 3)
   assert.equal(paper.cards.length, 3)
   assert.equal(paper.cards.at(-1).evidence, '未经证实')
   assert.equal(digest('weekly', stories, now, cfg).items[2].id, reset.id)

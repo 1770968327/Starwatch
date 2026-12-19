@@ -1,5 +1,5 @@
 import { randomUUID } from '../rules/crypto'
-import { paperFrom, type DailyIssue } from '../shared/daily'
+import { dailyFocusLimit, paperFrom, type DailyIssue } from '../shared/daily'
 import { officialX, isCompanyX, isExpertX } from '../shared/official'
 import {
   CHANNELS,
@@ -74,7 +74,7 @@ export function briefNotice(
       top.length +
       ' 条 · ' +
       top
-        .slice(0, 3)
+        .slice(0, type === 'morning' ? dailyFocusLimit : 3)
         .map((s) => clip(titleOf(s), 28))
         .join('  /  '),
     items: top

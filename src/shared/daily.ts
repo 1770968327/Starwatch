@@ -19,6 +19,7 @@ import { balance, lane } from './mix'
 import { overviewItems } from './overview'
 import { briefEvent, briefPriority, priorityLead, splitBrief, tentativeReport } from './priority'
 
+export const dailyFocusLimit = 6
 export const sections = [
   'OpenAI 与 Codex',
   'Google 与 Gemini',
@@ -280,7 +281,7 @@ export function paperFrom(
   const groups = [...grouped].map(([name, cards]) => ({ name, cards }))
   const cards = groups.flatMap((group) => group.cards)
   cards.forEach((card, i) => (card.no = i + 1))
-  return { at: day, model: current?.model || '', focus: ordered.slice(0, 3), groups, cards }
+  return { at: day, model: current?.model || '', focus: ordered.slice(0, dailyFocusLimit), groups, cards }
 }
 export function morningText(paper: Paper) {
   const safe = (s: string) => s.replace(/[\x60*[\]<>\\]/g, '')
