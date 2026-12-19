@@ -54,7 +54,6 @@ time {
   height: 72px;
   flex: none;
   padding: 4px 2px 0 9px;
-  -webkit-app-region: drag;
 }
 .brand img {
   width: 34px;
@@ -81,9 +80,6 @@ time {
   font-weight: 640;
   color: var(--sub);
   letter-spacing: 1.4px;
-}
-.brand button {
-  -webkit-app-region: no-drag;
 }
 .brand .icon-btn {
   margin-left: auto;
@@ -259,21 +255,17 @@ time {
   border-radius: 50%;
   background: var(--accent);
 }
+/* native.ts handles window dragging. WebView2 can flood the UI thread with
+   draggable region updates while the sync icon spins on high-refresh displays. */
 .titlebar {
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
   padding-left: 14px;
-  -webkit-app-region: drag;
   border-bottom: 1px solid var(--border);
   position: relative;
   z-index: 8;
-}
-.titlebar :is(button, input, [role='button'], .searchbox, #project-tools),
-.win-buttons,
-.reader-nav :is(button, input) {
-  -webkit-app-region: no-drag;
 }
 .titlebar .icon-btn {
   width: 30px;

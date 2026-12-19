@@ -20,6 +20,9 @@ const {
   defaults,
   dateKey,
   candidates,
+  briefPriority,
+  digest,
+  selectTop,
   briefNotice,
   markdown,
   importantReply,
@@ -41,6 +44,7 @@ const {
     'domain/replies',
     'domain/twitter',
     'shared/daily',
+    'shared/priority',
     'shared/model',
     'shared/official'
   ]
@@ -442,4 +446,171 @@ test('scheduled delivery waits for Codex without blocking other alerts, then use
   assert.equal(service.daily.current(stamp).cards[0].evidence, '官方确认')
   service.stop()
   store.close()
+})
+
+const priorityStory = (source, title, summary = title) => ({
+  ...sample(),
+  source,
+  sourceName: builtins.find((s) => s.id === source)?.name || source,
+  url: source.startsWith('x-')
+    ? 'https://x.com/' + source.slice(2) + '/status/' + id
+    : 'https://news.example.org/post',
+  lang: /[\u3400-\u9fff]/.test(title) ? 'zh' : 'en',
+  title,
+  summary
+})
+
+test('brief priority recognizes reset notices from Tibo, including the original shorthand and replies', () => {
+  const announcement = 'OK fine. Reset landing tomorrow by 4pm PST.'
+  assert.equal(briefPriority(priorityStory(tibo.id, announcement)), true)
+  assert.equal(briefPriority(priorityStory(tibo.id, '明天将重置所有用户的 Codex 额度。')), true)
+  const [reply] = twitterPosts(
+    row('thsottiaux', id, 25, '@someone Codex usage limits will be reset tomorrow.'),
+    tibo,
+    now
+  )
+  assert.equal(briefPriority(reply), true)
+  const copy = priorityStory('x-someone', announcement)
+  assert.equal(briefPriority({ ...copy, sourceName: tibo.name }), false)
+  for (const text of [
+    'Will Codex usage limits reset tomorrow?',
+    'No quota reset tomorrow.',
+    'There won’t be a Codex reset tomorrow.',
+    'We reset all limits earlier today.',
+    'You can reset your password tomorrow.',
+    'Codex 今日更新了 Windows 客户端。'
+  ])
+    assert.equal(briefPriority(priorityStory(tibo.id, text)), false, text)
+})
+
+test('brief priority recognizes new model launches in each requested family', () => {
+  for (const [source, title] of [
+    ['x-deepseek_ai', 'Introducing DeepSeek-V4, our newest reasoning model.'],
+    ['deepseek', 'DeepSeek 正式发布新模型 DeepSeek-V4'],
+    ['gemini', 'Google 发布 Gemini 3.5 Pro 新模型'],
+    ['x-geminiapp', 'Introducing Gemini 3.5 Flash'],
+    [
+      'x-geminiapp',
+      'Everyday help just got a lift. Gemini Helium, our newest model, is rolling out globally.'
+    ],
+    ['gemini', '谷歌正式发布 Gemini 4 Pro，价格不变'],
+    ['anthropic', 'Introducing Claude Opus 5'],
+    ['anthropic', 'Anthropic 发布 Claude Opus 4.6，现已在 Claude Code 上线'],
+    ['x-claudeai', 'Claude Sonnet 5 新模型正式上线'],
+    ['openai', 'Introducing GPT-6'],
+    ['openai', 'Introducing GPT-Live-1.2 with full-duplex video'],
+    ['x-openai', 'Introducing GPT-6. It will roll out today to everyone.'],
+    ['x-openai', 'OpenAI 正式发布 GPT-6'],
+    ['codex', 'OpenAI 发布新一代 Codex 编程模型'],
+    ['x-openaidevs', 'Introducing GPT-6-Codex, our new coding model.']
+  ])
+    assert.equal(briefPriority(priorityStory(source, title)), true, title)
+})
+
+test('brief priority excludes research, product changes, speculative news and other model families', () => {
+  for (const [source, title] of [
+    ['ithome', 'Anthropic 将限制下一代 Opus 参与大模型预训练研究'],
+    ['claude-code', 'Claude Code 更新支持更丰富的终端交互与 MCP 调用'],
+    ['deepseek', 'DeepSeek 公开 3FS 论文，披露日服务超 75 万亿 Token'],
+    ['x-geminiapp', 'Gemini now supports photo editing on Android'],
+    ['openai', 'OpenAI releases new pricing for GPT-5'],
+    ['x-figma', 'GPT-6.3 Astra is now available in Figma Make'],
+    ['ithome', '字节跳动发布新模型，性能超过 Claude Opus 4.6'],
+    ['openai', 'GPT-6 发布新功能'],
+    ['codex', 'Codex CLI 0.120.0 发布，修复了终端显示问题'],
+    ['ithome', '传闻 OpenAI 即将发布 GPT-6 新模型'],
+    ['tc', 'Will Google release Gemini 4 tomorrow?'],
+    ['ithome', 'MiniMax 正式发布 M4 系列新模型']
+  ])
+    assert.equal(briefPriority(priorityStory(source, title)), false, title)
+})
+
+const announcement = (n, source, title) => ({
+  ...priorityStory(source, title),
+  id: 'release-' + n,
+  event: 'launch:' + n,
+  published: now - n * 60000,
+  score: 1
+})
+const reset = announcement(1, tibo.id, 'OK fine. Reset landing tomorrow by 4pm PST.')
+const gemini = announcement(2, 'x-geminiapp', 'Introducing Gemini 4 Flash')
+const gpt = announcement(3, 'openai', 'Introducing GPT-6.3')
+
+test('brief priority precedes ranking, replies and quotas while ordinary reading stays unchanged', () => {
+  const busy = Array.from({ length: 96 }, (_, i) => ({ ...sample(i), xReply: { to: 'reader' } }))
+  const stories = [...busy, reset, gemini, gpt]
+  const ids = [reset.id, gemini.id, gpt.id]
+  assert(!selectTop(stories, 3, now, cfg).some(briefPriority))
+  assert.deepEqual(
+    candidates(stories, now, cfg, 3).map((s) => s.id),
+    ids
+  )
+  for (const type of ['morning', 'weekly']) {
+    const result = digest(type, stories, now, cfg)
+    assert.deepEqual(
+      result.items.slice(0, 3).map((s) => s.id),
+      ids
+    )
+    assert.equal(result.items.length, type === 'morning' ? 6 : 10)
+  }
+  const media = Array.from({ length: 5 }, (_, i) =>
+    announcement(i + 4, 'ithome', 'DeepSeek 正式发布 DeepSeek-V' + (8 + i))
+  )
+  const decoded = decodeDaily({ cards: media.map((_, i) => entry(i + 1)) }, media, new Set())
+  assert.equal(decoded.length, 5)
+})
+
+test('local and cached editions share the lead, export and notice without rewriting the editor result', () => {
+  const ordinary = Array.from({ length: 30 }, (_, i) => sample(i))
+  const stories = [...ordinary, reset, gemini, gpt, announcement(4, 'ithome', '谷歌发布 Gemini 4 Flash')]
+  const cards = decodeDaily({ cards: ordinary.map((_, i) => entry(i + 1)) }, ordinary, new Set())
+  const cached = { at: now - 3600000, model: 'editor', cards }
+  const original = structuredClone(cached)
+  for (const issue of [undefined, cached]) {
+    const paper = paperFrom(issue, stories, now, cfg, new Set())
+    assert.deepEqual(
+      paper.focus.map((c) => c.id),
+      [reset.id, gemini.id, gpt.id]
+    )
+    assert.deepEqual(paper.cards.slice(0, 3), paper.focus)
+    assert.equal(paper.groups[0].cards.length, 3)
+    assert.equal(paper.cards.length, 30)
+    assert.equal(paper.focus[0].supplement, !!issue)
+    assert.match(morningText(paper), /今日重点\s+- Tibo 预告额度重置/)
+    assert.equal(briefNotice('morning', stories, now, cfg, issue).items[0].id, reset.id)
+  }
+  assert.deepEqual(cached, original)
+  const muted = paperFrom(cached, stories, now, { ...cfg, blocked: ['reset', 'Gemini'] }, new Set())
+  assert.equal(muted.focus[0].id, gpt.id)
+  assert(!muted.cards.some((c) => c.id === reset.id || c.id === gemini.id))
+})
+
+test('edited launch text and uncertainty survive merging, filtered stories stay out of the leads', () => {
+  const stale = { ...reset, published: now - 2 * 86400000 }
+  const stories = [sample(3), gemini, gpt, stale]
+  const cards = decodeDaily(
+    { cards: [entry(1), { ...entry(2), tentative: true }, entry(3)] },
+    stories,
+    new Set()
+  )
+  const paper = paperFrom({ cards, at: now, model: 'editor' }, stories, now, cfg, new Set())
+  assert.equal(paper.focus[0].title, entry(3).title)
+  assert.equal(paper.cards.length, 3)
+  assert.equal(paper.cards.at(-1).evidence, '未经证实')
+  assert.equal(digest('weekly', stories, now, cfg).items[2].id, reset.id)
+  const member = { ...sample(), related: [{ ...gpt, event: sample().event }] }
+  assert.equal(candidates([member], now, cfg)[0].id, gpt.id)
+  assert.equal(digest('weekly', [member], now, cfg).items[0].id, gpt.id)
+  assert.equal(digest('weekly', [member], now, { ...cfg, blocked: ['GPT-6.3'] }).items[0].id, member.id)
+})
+
+test('one slot per named launch preserves separate dated model variants', () => {
+  const stories = [
+    announcement(1, 'anthropic', 'Introducing Opus 5'),
+    announcement(2, 'x-claudeai', 'Introducing Claude Opus 5'),
+    announcement(3, 'deepseek', 'Introducing DeepSeek-V3-0324'),
+    announcement(4, 'deepseek', 'Introducing DeepSeek-V3-0528')
+  ]
+  assert.equal(candidates(stories, now, cfg).length, 3)
+  assert.equal(digest('weekly', stories, now, cfg).items.length, 3)
 })

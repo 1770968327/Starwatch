@@ -27,13 +27,14 @@ import { fetchArticle } from './article'
 import { parseFeed, hash, clean } from './parse'
 import { publicUrl, pool, request, publicError } from '../rules/http'
 import { NewsStore } from './store'
+import { geekIndex } from './sources'
 import { DailyEditor } from './daily'
 import { translate, checkModel, modelFailure, summaryMessages, recordSummary } from './language'
 import { codexFailure, type CodexRunner } from './codex'
 import { localSummary, type LocalTranslator } from './local-language'
 import { Notifier, type Sender } from './delivery'
 import { collectReplies } from './replies'
-import { accountOf, twitterFeed } from './twitter'
+import { accountOf, twitterFeed, readTimeline, PublicXIndex } from './twitter'
 import { FullText } from './fulltext'
 import { UsageLedger, UsageDenied, type ConfirmUsage } from './usage'
 import { protection } from '../shared/usage'
@@ -270,8 +271,9 @@ export class NewsService {
       this.hooks.event({ kind: 'sync', progress: this.sync })
     }
     if (!sources.length) return p
+    const index = this.store.prefs().xPublicIndex ? new PublicXIndex((id) => this.store.story(id)) : undefined
     signal()
-    await pool(sources, 6, async (original) => {
+    const syncOne = async (original: Source) => {
       const s = { ...original }
       if (
         s.id.startsWith('reddit-') &&
@@ -289,9 +291,20 @@ export class NewsService {
       if (s.modified) headers['If-Modified-Since'] = s.modified
       try {
         if (s.group === 'twitter') {
-          const items = await twitterFeed(s, this.fetch, now)
-          threads.push(...items)
-          const inserted = this.store.transaction(() => this.store.ingest(items))
+          const result = await readTimeline(s, this.fetch, now, index)
+          if (result.cached) {
+            p.cached = (p.cached || 0) + 1
+            p.done++
+            signal()
+            return
+          }
+          const { items, indexed } = result
+          // Never replace an existing full post, translation or discussion with a shorter embed.
+          const fresh = indexed ? items.filter((item) => !this.store.story(item.id)) : items
+          if (!indexed) threads.push(...items)
+          const inserted = this.store.transaction(() => this.store.ingest(fresh))
+          s.xIndexAt = indexed ? now : undefined
+          s.xPartial = result.partial
           // A post may surface several refreshes late. Fence off only the initial backlog.
           const baseline = s.followedSince ?? s.lastSuccess ?? now
           s.followedSince = baseline
@@ -300,25 +313,38 @@ export class NewsService {
           s.count = items.length
         } else {
           const cap = s.id === 'codex' ? 10 * 1024 * 1024 : undefined
+          let feed = s
           let res
           try {
             res = await this.fetch(s.url, { headers, cap, timeout: 10500 })
           } catch (e) {
-            if (!/请求超时|网络连接失败|数据接收中断/.test(publicError(e))) throw e
-            res = await this.fetch(s.url, {
-              headers: { ...headers, Connection: 'close' },
-              cap,
-              timeout: 8500
-            })
+            if (s.id === 'geek' && s.group === 'media' && /^HTTP 403\b/.test(publicError(e))) {
+              // Keep conditional headers scoped to their original host.
+              feed = geekIndex
+              res = await this.fetch(feed.url, { timeout: 8500 }).catch((err) => {
+                throw Error('极客公园拒绝访问，Google 新闻也未能读取 · ' + publicError(err))
+              })
+              if (res.code === 304) throw Error('Google 新闻未返回极客公园条目')
+            } else {
+              if (!/请求超时|网络连接失败|数据接收中断/.test(publicError(e))) throw e
+              res = await this.fetch(s.url, {
+                headers: { ...headers, Connection: 'close' },
+                cap,
+                timeout: 8500
+              })
+            }
           }
           if (res.code !== 304) {
-            const items = parseFeed(res.data.toString('utf8'), s, now)
+            const items = parseFeed(res.data.toString('utf8'), feed, now)
             const inserted = this.store.transaction(() => this.store.ingest(items))
             if (s.lastSuccess && prev) added.push(...inserted)
             p.added += inserted.length
             s.count = items.length
-            s.etag = res.etag
-            s.modified = res.modified
+            s.googleNews = feed === geekIndex || undefined
+            if (feed === s) {
+              s.etag = res.etag
+              s.modified = res.modified
+            }
           }
         }
         s.lastSuccess = Date.now()
@@ -341,7 +367,12 @@ export class NewsService {
       signal()
       if (!prev && (p.done === Math.min(5, p.total) || p.done === Math.max(1, p.total - 3)))
         this.hooks.event({ kind: 'change' })
-    })
+    }
+    // An index lookup can require several requests. Keep other sources moving
+    // while limiting public X reads to two accounts at once.
+    const social = sources.filter((s) => s.group === 'twitter')
+    const other = sources.filter((s) => s.group !== 'twitter')
+    await Promise.all([pool(social, 2, syncOne), pool(other, 6 - Math.min(2, social.length), syncOne)])
     const accounts = this.store.sources().filter((s) => s.group === 'twitter' && s.enabled)
     let extra = 0
     if (accounts.length && !this.stopped) {
@@ -365,7 +396,8 @@ export class NewsService {
           )
       }
     }
-    if (p.failed < p.total || extra) {
+    const updated = p.total - p.failed - (p.cached || 0)
+    if (updated > 0 || extra) {
       this.store.set('lastSync', Date.now())
       const recent = this.store.get<string[]>('recent', [])
       const events = added
@@ -378,7 +410,7 @@ export class NewsService {
       this.store.set('pruned', dateKey(now))
     }
     this.hooks.event({ kind: 'change' })
-    if (p.failed < p.total || extra) {
+    if (updated > 0 || extra) {
       void this.alerts(Date.now()).catch(() => {})
       const newIds = new Set(added.map((s) => s.id))
       const candidates = this.news().filter(

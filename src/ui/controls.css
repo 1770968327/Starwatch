@@ -200,13 +200,6 @@
 .sw-dialog button[data-slot='dialog-close']:hover {
   background: var(--soft);
 }
-[role='dialog'],
-[cmdk-root],
-[role='menu'],
-[role='listbox'],
-[data-sonner-toaster] {
-  -webkit-app-region: no-drag;
-}
 [data-slot='tooltip-content'] {
   font-family: var(--ui);
   font-size: 0.75rem;

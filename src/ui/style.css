@@ -59,10 +59,6 @@
   flex-direction: column;
   gap: 18px;
   justify-content: center;
-  -webkit-app-region: drag;
-}
-.boot button {
-  -webkit-app-region: no-drag;
 }
 .spin {
   animation: spin 1.15s linear infinite;

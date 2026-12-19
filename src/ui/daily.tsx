@@ -252,6 +252,7 @@ export function Daily({
                         {two(c.no)} / {two(paper.cards.length)}
                       </span>
                       <b data-label={c.evidence}>{c.evidence}</b>
+                      {c.supplement && <span>本地补充</span>}
                       {c.story.xReply && <span>本人回复</span>}
                       <Save s={c.story} />
                     </div>

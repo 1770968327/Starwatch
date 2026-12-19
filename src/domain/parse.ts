@@ -1,4 +1,5 @@
-import { releasesWithAnchors } from '../shared/channels'
+import { redditCommunities, releasesWithAnchors } from '../shared/channels'
+import { geekIndex } from './sources'
 import { createHash } from '../rules/crypto'
 import { load } from 'cheerio/slim'
 import { DAY, HOUR, clip, isChinese, norm, type Story, type Source, type Topic } from '../shared/model'
@@ -408,7 +409,56 @@ function codexNotes(markup: string, title: string) {
   return clip(rows.join('\n'), 60000)
 }
 
+function redditIndex(raw: string, source: Source, community: string, now: number): Story[] {
+  let hits: unknown
+  try {
+    hits = JSON.parse(raw)?.hits
+  } catch {
+    throw Error('HN 未返回可读取的收录记录')
+  }
+  if (!Array.isArray(hits)) throw Error('HN 未返回可读取的收录记录')
+  const items = new Map<string, Story>()
+  for (const hit of hits.slice(0, 50)) {
+    if (typeof hit?.url !== 'string' || typeof hit.title !== 'string' || typeof hit.created_at !== 'string')
+      continue
+    // Search can return another community, an external website or a comment.
+    const match =
+      /^https:\/\/(?:www\.)?reddit\.com\/r\/(\w+)\/(comments\/[a-z0-9]+(?:\/[\w-]+)?|s\/[a-z0-9]+)\/?(?:[?#].*)?$/i.exec(
+        hit.url
+      )
+    if (match?.[1].toLowerCase() !== community.toLowerCase()) continue
+    const published = Date.parse(hit.created_at)
+    if (!Number.isFinite(published) || published > now + 60000 || published < now - 45 * DAY) continue
+    const title = clip(clean(hit.title), 230)
+    const key = match[2].split('/').slice(0, 2).join('/')
+    const url = 'https://www.reddit.com/r/' + community + '/' + match[2] + (key.startsWith('s/') ? '' : '/')
+    if (title.length < 2 || items.has(key)) continue
+    items.set(key, {
+      id: hash(url),
+      source: source.id,
+      sourceName: source.name,
+      url,
+      title,
+      // HN exposes submission time only. The UI labels this as collection time
+      // and alertStamp excludes it from breaking news.
+      published,
+      precision: 'unknown',
+      lang: isChinese(title) ? 'zh' : source.lang,
+      summary: '',
+      readAt: 0,
+      savedAt: 0,
+      event: eventKey(title),
+      ...classify(title, '', source)
+    })
+  }
+  if (!items.size) throw Error('HN 近 45 天未收录该版块的可读帖子')
+  return Array.from(items.values()).sort((a, b) => b.published - a.published)
+}
+
 export function parseFeed(xml: string, source: Source, now = Date.now()): Story[] {
+  const community = redditCommunities.get(source.id)
+  if (community && source.group === 'media') return redditIndex(xml, source, community, now)
+  const indexedGeek = source.id === geekIndex.id && source.url === geekIndex.url
   const release = source.group === 'github'
   const codex = source.id === 'codex'
   if (['aibase', 'deepseek', 'anthropic', 'claude'].includes(source.id)) xml = listing(source, xml)
@@ -443,6 +493,17 @@ export function parseFeed(xml: string, source: Source, now = Date.now()): Story[
     )
       return
     let title = clip(textOf(get('title')), 230)
+    if (indexedGeek) {
+      const publisher = row.children('source').first().attr('url') || ''
+      if (
+        !/^https?:\/\/(?:www\.)?geekpark\.net\/?$/i.test(publisher) ||
+        get('source') !== '极客公园' ||
+        !/^https:\/\/news\.google\.com\/rss\/articles\/[\w-]+(?:\?oc=\d+)?$/.test(url) ||
+        !Number.isFinite(Date.parse(get('pubDate')))
+      )
+        return
+      title = title.replace(/\s*-\s*极客公园$/, '')
+    }
     if (!url || title.length < 2 || result.has(url)) return
     valid++
     if (release) {
@@ -466,8 +527,8 @@ export function parseFeed(xml: string, source: Source, now = Date.now()): Story[
     if (!Number.isFinite(published)) published = now
     if (published > now + 6 * HOUR || published < now - 45 * DAY) return
     if (published > now) published = now
-    const desc = get('description') || get('summary')
-    const full = get('content\\:encoded') || get('content')
+    const desc = indexedGeek ? '' : get('description') || get('summary')
+    const full = indexedGeek ? '' : get('content\\:encoded') || get('content')
     let body = release ? releaseSummary(full || desc) || summary(desc) : summary(desc)
     if (!release && body.length < 50 && full) {
       const longer = summary(full)

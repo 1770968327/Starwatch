@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import postcss from 'postcss'
 import { bundled } from './lib.mjs'
 const {
   FullText,
@@ -133,6 +134,15 @@ const vault = {
 function store() {
   return new NewsStore(':memory:', vault)
 }
+test('WebView2 uses native.ts for dragging even while the sync icon animates', () => {
+  // Each animated frame can otherwise rebuild dozens of child HWNDs on Windows.
+  for (const file of fs.readdirSync('src/ui', { recursive: true }).filter((name) => name.endsWith('.css'))) {
+    const css = postcss.parse(fs.readFileSync(path.join('src/ui', file), 'utf8'))
+    css.walkDecls(/^(?:-webkit-app-region|app-region|window-drag)$/i, (decl) => {
+      assert.fail(`${file}:${decl.source.start.line} uses ${decl.prop}. Keep window dragging in native.ts.`)
+    })
+  }
+})
 test('eight simulated days across two Sundays preserve caps and single delivery through restarts', async () => {
   const db = store()
   db.configure({
@@ -469,10 +479,15 @@ test('morning, weekly and catch-up windows select only eligible stories', () => 
   assert.equal(plans(sunday + DAY).length, 0)
   const records = Array.from({ length: 12 }, (_, i) => ({
     ...news[0],
+    // Distinct launches exercise the edition limits even after release deduplication.
+    title: 'OpenAI 发布 GPT-9.' + i,
     id: String(i),
     event: String(i),
     published: ts - i * HOUR
   }))
+  const repeats = records.map((s) => ({ ...s, title: news[0].title }))
+  assert.equal(digest('morning', repeats, ts, p).items.length, 1)
+  assert.equal(digest('weekly', repeats, ts, p).items.length, 1)
   assert.equal(digest('morning', records, ts, p).items.length, 6)
   assert.equal(digest('weekly', records, ts, p).items.length, 10)
   assert.equal(digest('morning', records, ts + 2 * DAY, p).items.length, 0)
@@ -2614,6 +2629,182 @@ test('排版偏好迁移已有字号，校验本机字体和数值边界', () =>
       ['Georgia', 15, 16, 20, false]
     )
   } finally {
+    db.close()
+  }
+})
+
+test('Reddit migration preserves disabled sources and clears validators and old RSS cooldowns', () => {
+  const db = store()
+  try {
+    const old = builtins
+      .filter((s) => s.id.startsWith('reddit-'))
+      .map((s) => ({
+        ...s,
+        enabled: s.id === 'reddit-llama',
+        url: 'https://www.reddit.com/r/' + (s.id === 'reddit-llama' ? 'LocalLLaMA' : 'ClaudeAI') + '/.rss',
+        lastCheck: Date.now(),
+        error: 'HTTP 429',
+        etag: 'old',
+        modified: 'yesterday'
+      }))
+    db.set('sources', old)
+    const updated = db.sources().filter((s) => s.id.startsWith('reddit-'))
+    assert.deepEqual(
+      updated.map((s) => s.enabled),
+      [true, false]
+    )
+    for (const s of updated) {
+      assert.equal(new URL(s.url).hostname, 'hn.algolia.com')
+      assert.match(s.name, /HN 收录/)
+      assert.ok(!s.lastCheck && !s.error && !s.etag && !s.modified)
+    }
+  } finally {
+    db.close()
+  }
+})
+
+test('HN submissions only link the exact Reddit community and use collection time', () => {
+  const source = builtins.find((s) => s.id === 'reddit-llama')
+  const url = 'https://www.reddit.com/r/LocalLLaMA/comments/abc123/demo/'
+  const hit = { url, title: 'AI model release', created_at: new Date(ts - HOUR).toISOString() }
+  const wrong = [
+    { ...hit, url: url.replace('LocalLLaMA', 'ClaudeAI') },
+    { ...hit, url: url.replace('reddit.com', 'reddit.com.example.org') },
+    { ...hit, url: url + 'comment123/' },
+    { ...hit, created_at: 'invalid' },
+    { ...hit, created_at: new Date(ts - 46 * DAY).toISOString() }
+  ]
+  const parse = (hits) => parseFeed(JSON.stringify({ hits }), source, ts)
+  const share = 'https://www.reddit.com/r/LocalLLaMA/s/AbC456'
+  const rows = parse([...wrong, hit, { ...hit, url: url + '?utm_source=test' }, { ...hit, url: share }])
+  assert.deepEqual(
+    rows.map((s) => s.url),
+    [url, share]
+  )
+  assert.equal(rows[0].published, ts - HOUR)
+  assert.equal(rows[0].precision, 'unknown')
+  assert.throws(() => parse(wrong), /HN/)
+  assert.throws(() => parseFeed('<html>blocked</html>', source, ts), /HN/)
+})
+
+test('GeekPark falls back on 403 only, validates indexed links and never shares conditional headers', async () => {
+  const db = store()
+  const direct = builtins.find((s) => s.id === 'geek')
+  db.set(
+    'sources',
+    builtins.map((s) => ({ ...s, enabled: s.id === 'geek', etag: 'direct-tag' }))
+  )
+  const link = 'https://news.google.com/rss/articles/AbC-18?oc=5'
+  const item = (url, site) =>
+    '<item><title>AI 模型发布 - 极客公园</title><link>' +
+    url +
+    '</link><source url="' +
+    site +
+    '">极客公园</source><pubDate>' +
+    new Date().toUTCString() +
+    '</pubDate></item>'
+  const publisher = 'https://www.geekpark.net'
+  const index =
+    '<rss><channel>' +
+    item(link, publisher) +
+    item(link.replace('18', '19'), publisher + '.example.org') +
+    item('https://example.org/fake', publisher) +
+    '</channel></rss>'
+  const calls = []
+  let failure = 403
+  const service = new NewsService(db, {
+    version: 'qa',
+    event() {},
+    send: async () => '',
+    convert: async () => null,
+    fetch: async (url, opts) => {
+      calls.push([url, opts.headers])
+      if (url === direct.url) throw Error('HTTP ' + failure)
+      return { ...post(index), etag: 'other-tag' }
+    }
+  })
+  try {
+    const result = await service.refresh()
+    assert.equal(result.failed, 0)
+    assert.equal(result.added, 1)
+    assert.equal(calls[0][1]['If-None-Match'], 'direct-tag')
+    assert.equal(new URL(calls[1][0]).hostname, 'news.google.com')
+    assert.equal(calls[1][1], undefined)
+    assert.equal(db.sources().find((s) => s.id === 'geek').etag, 'direct-tag')
+    const [story] = db.entries()
+    assert.equal(story.url, link)
+    assert.equal(story.title, 'AI 模型发布')
+    assert.match(story.sourceName, /Google 新闻/)
+    failure = 429
+    assert.equal((await service.refresh()).failed, 1)
+    assert.equal(calls.length, 3)
+    assert.equal(db.entries().length, 1)
+  } finally {
+    service.stop()
+    db.close()
+  }
+})
+
+test('X index respects disabled settings, preserves first-sync history and never reports a cache hit as a new sync', async () => {
+  const db = store()
+  const x = db.sources().find((s) => s.id === 'x-thsottiaux')
+  db.set(
+    'sources',
+    db.sources().map((s) => ({ ...s, enabled: s.id === x.id }))
+  )
+  db.configure({ prefs: { xPublicIndex: false, weekly: false, morning: false, breaking: false } })
+  const time = Date.now() - 5000
+  const id = String(BigInt(time - 1288834974657) << 22n)
+  const url = x.url + '/status/' + id
+  const rss =
+    '<rss><channel><title>Tibo / @thsottiaux</title><item><dc:creator>@thsottiaux</dc:creator><title>ignored</title><link>https://shitter.privacy2026.st/thsottiaux/status/' +
+    id +
+    '#m</link><pubDate>' +
+    new Date(time).toUTCString() +
+    '</pubDate></item></channel></rss>'
+  const embed = {
+    url,
+    author_url: x.url,
+    html:
+      '<blockquote class="twitter-tweet"><p>Example public post</p><a href="' +
+      url +
+      '">date</a></blockquote>'
+  }
+  let indexed = 0
+  const svc = new NewsService(db, {
+    version: 'qa',
+    event() {},
+    convert: async () => null,
+    send: async () => assert.fail('unexpected alert'),
+    fetch: async (url) => {
+      if (url === x.url) return post('<title>X</title><script></script>')
+      indexed++
+      return post(url.includes('/rss') ? rss : embed)
+    }
+  })
+  try {
+    assert.equal((await svc.refresh()).failed, 1)
+    assert.equal(indexed, 0)
+    db.configure({ prefs: { xPublicIndex: true } })
+    assert.equal((await svc.refresh()).added, 1)
+    assert.equal(indexed, 2)
+    const saved = db.sources().find((s) => s.id === x.id)
+    assert.ok(saved.xIndexAt && saved.lastSuccess && !saved.error)
+    assert.equal(db.get('recent', []).length, 0)
+    const row = db.entries()[0]
+    db.mark([row.id], 'savedAt', true)
+    const stamp = db.get('lastSync', 0)
+    const next = await svc.refresh()
+    assert.equal(next.cached, 1)
+    assert.equal(next.added, 0)
+    assert.equal(db.get('lastSync', 0), stamp)
+    assert.equal(db.sources().find((s) => s.id === x.id).lastSuccess, saved.lastSuccess)
+    db.setSource({ ...saved, xIndexAt: Date.now() - 41 * 60000 })
+    assert.equal((await svc.refresh()).added, 0)
+    assert.equal(indexed, 3)
+    assert.ok(db.story(row.id).savedAt)
+  } finally {
+    svc.stop()
     db.close()
   }
 })

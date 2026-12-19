@@ -1,5 +1,6 @@
 import { fontDefaults, type Typography } from './typography'
 import { filterReason, relevanceBonus, isDigest, commercial } from './quality'
+import { priorityLead, splitBrief } from './priority'
 export { filterReason, canAlert } from './quality'
 
 export const CHANNELS = ['desktop', 'server', 'wecom'] as const
@@ -39,6 +40,9 @@ export type Source = {
   enabled: boolean
   lastSuccess?: number
   followedSince?: number
+  xIndexAt?: number
+  xPartial?: boolean
+  googleNews?: boolean
   lastCheck?: number
   error?: string
   count?: number
@@ -84,6 +88,7 @@ export const validCodexModel = (value: unknown): value is string =>
 export interface Preferences extends Typography {
   theme: 'light' | 'dark' | 'system'
   motion: boolean
+  xPublicIndex: boolean
   tray: boolean
   startup: boolean
   interval: number
@@ -117,6 +122,7 @@ export const defaults: Preferences = {
   theme: 'light',
   ...fontDefaults,
   motion: true,
+  xPublicIndex: true,
   tray: false,
   startup: false,
   interval: 15,
@@ -211,6 +217,7 @@ export interface Progress {
   done: number
   added: number
   failed: number
+  cached?: number
   status?: string
 }
 export interface Digest {
@@ -487,16 +494,20 @@ export function selectTop(stories: Cluster[], limit: number, now: number, prefs:
 export function digest(type: Edition, source: Cluster[], now: number, prefs: Preferences): Digest {
   const week = type === 'weekly',
     start = now - (week ? 7 : 1) * DAY
-  const news = source.filter(
-    (s) =>
-      s.published >= start &&
-      s.published <= now + 60000 &&
-      !isDigest(s) &&
-      !commercial(s) &&
-      !filterReason(s, prefs) &&
-      !matches(s, prefs.blocked)
-  )
-  const items = selectTop(news, week ? 10 : 6, now, prefs)
+  const eligible = (s: Story) =>
+    s.published >= start &&
+    s.published <= now + 60000 &&
+    !isDigest(s) &&
+    !commercial(s) &&
+    !filterReason(s, prefs) &&
+    !matches(s, prefs.blocked)
+  const news = source.map((s) => priorityLead(s, eligible)).filter(eligible)
+  const { priority, rest } = splitBrief(news, (s) => s)
+  const limit = week ? 10 : 6
+  const items = [
+    ...priority.slice(0, limit),
+    ...selectTop(rest, Math.max(0, limit - priority.length), now, prefs)
+  ]
   const headline = '巡星 Starwatch · ' + eventNames[type] + ' ' + dateLabel(now)
   const text =
     [week ? '近 7 天' : '近 24 小时', '共 ' + news.length + ' 个事件，精选 ' + items.length + ' 条'].join(

@@ -58,6 +58,7 @@ export function preferences(raw: Partial<Preferences>): Preferences {
     preference,
     ...typography(raw),
     motion: bool(p.motion),
+    xPublicIndex: bool(p.xPublicIndex),
     tray: bool(p.tray),
     startup: bool(p.startup),
     interval: [0, 5, 15, 30, 60, 120].includes(p.interval) ? p.interval : 15,
@@ -320,6 +321,9 @@ export class NewsStore {
         .map((s) => {
           const state = stored.find((x) => x.id === s.id)
           if (!state) return { ...s }
+          // On a feed change, keep the subscription switch but discard the old
+          // endpoint's ETag, Last-Modified, errors and rate-limit cooldown.
+          if (s.group === 'media' && state.url !== s.url) return { ...s, enabled: state.enabled }
           return { ...state, ...s, enabled: state.enabled }
         }),
       ...stored.filter(

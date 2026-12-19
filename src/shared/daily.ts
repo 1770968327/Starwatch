@@ -17,6 +17,7 @@ import { isCompanyX, isExpertX } from './official'
 import { firstParty, isForum } from './channels'
 import { balance, lane } from './mix'
 import { overviewItems } from './overview'
+import { briefEvent, briefPriority, priorityLead, splitBrief, tentativeReport } from './priority'
 
 export const sections = [
   'OpenAI 与 Codex',
@@ -45,12 +46,12 @@ export type DailyEntry = {
   replyIds?: string[]
 }
 export type DailyIssue = { at: number; model: string; cards: DailyEntry[] }
-export type Card = DailyEntry & { story: Cluster; no: number; otherReplies?: Cluster[] }
+export type Card = DailyEntry & { story: Cluster; no: number; otherReplies?: Cluster[]; supplement?: boolean }
 export type Paper = {
   at: number
   model: string
   focus: Card[]
-  groups: { name: Section; cards: Card[] }[]
+  groups: { name: Section | '重置预告与新模型'; cards: Card[] }[]
   cards: Card[]
 }
 
@@ -74,13 +75,7 @@ function sectionOf(s: Story): Section {
 
 // A model can flag uncertainty, never grant an official badge to an unaffiliated publisher.
 export function evidence(s: Story, official: Set<string>, tentative = false): Evidence {
-  if (
-    tentative ||
-    /据传|或将|传言|爆料|预计|疑似|尚未确认|传闻|rumou?r|allegedly|reportedly|unconfirmed|leak(?:ed|s)?\b/i.test(
-      s.title + ' ' + s.summary.slice(0, 180)
-    )
-  )
-    return '未经证实'
+  if (tentative || tentativeReport(s)) return '未经证实'
   if (official.has(s.source) || firstParty.has(s.source) || isCompanyX(s.source)) return '官方确认'
   if (s.source === 'x-thsottiaux') return '内部人员透露'
   if (isExpertX(s.source)) return '本人发言'
@@ -169,15 +164,16 @@ export function candidates(items: Cluster[], now: number, prefs: Preferences, li
     members.sort((a, b) => quality(a) - quality(b))
     list.push({ ...members[0], related: members.slice(1) })
   }
-  const merged = joinSelfThreads(overviewItems(list, now))
+  const merged = joinSelfThreads(overviewItems(list, now)).map((s) => priorityLead(s, () => true))
   const unique = new Set<string>()
   const sorted = [0, 1, 2, 3]
     .flatMap((group) => {
       const entries = merged.filter((s) => lane(s, uncertainStory(s)) === group)
       if (group === 0) entries.sort((a, b) => Number(!!b.xReply) - Number(!!a.xReply))
-      const ranked = selectTop(entries, limit + 8, now, prefs)
-      if (group === 0) for (const s of entries) if (s.xReply && !ranked.includes(s)) ranked.push(s)
-      return ranked
+      const { priority, rest } = splitBrief(entries, (s) => s)
+      const ranked = selectTop(rest, limit + 8, now, prefs)
+      if (group === 0) for (const s of rest) if (s.xReply && !ranked.includes(s)) ranked.push(s)
+      return [...priority, ...ranked]
     })
     .filter((s) => {
       const key = (s.xReply ? s.summary : s.title).toLowerCase().replace(/[\s\p{P}]/gu, '')
@@ -190,6 +186,30 @@ export function candidates(items: Cluster[], now: number, prefs: Preferences, li
 }
 export const two = (n: number) => String(n).padStart(2, '0')
 export const issueNumber = (at: number) => dateKey(at).replace(/-/g, '')
+
+function localCard(story: Cluster, official: Set<string>, supplement: boolean): Card {
+  const event = briefEvent(story)
+  const original = titleOf(story)
+  const title =
+    event === 'Tibo'
+      ? 'Tibo 预告额度重置'
+      : event && !isChinese(original)
+        ? event + ' 新模型发布'
+        : teaser(original, isChinese(original) ? 44 : 92)
+  return {
+    story,
+    no: 0,
+    id: story.id,
+    supplement,
+    otherReplies: selfReplies(story).map((r) => ({ ...r, related: [] })),
+    title,
+    body: teaser(summaryOf(story) || story.title, 290),
+    mark: '',
+    evidence: evidence(story, official),
+    section: sectionOf(story)
+  }
+}
+
 export function paperFrom(
   issue: DailyIssue | undefined,
   items: Cluster[],
@@ -221,31 +241,46 @@ export function paperFrom(
             )
         })
     }
-  } else {
-    for (const story of candidates(items, now, prefs, 30, true)) {
-      const title = teaser(titleOf(story), isChinese(titleOf(story)) ? 44 : 92)
-      rows.push({
-        story,
-        no: 0,
-        id: story.id,
-        otherReplies: selfReplies(story).map((r) => ({ ...r, related: [] })),
-        title,
-        body: teaser(summaryOf(story) || story.title, 290),
-        mark: '',
-        evidence: evidence(story, official),
-        section: sectionOf(story)
-      })
-    }
   }
-  const grouped = new Map<Section, Card[]>()
-  for (const entry of rows) {
-    if (!grouped.has(entry.section)) grouped.set(entry.section, [])
-    grouped.get(entry.section)!.push(entry)
+  // Refresh only the priority items in an edited issue. Never rewrite saved
+  // copy, retry a paid request, or promote an item the editor flagged.
+  const recentPriority = (s: Story) =>
+    s.published >= now - DAY && s.published <= now + 60000 && briefPriority(s)
+  const pool = current ? items.filter((s) => recentPriority(s) || s.related.some(recentPriority)) : items
+  const leads = new Map<Card, Story>()
+  for (const story of candidates(pool, now, prefs, 30, true)) {
+    if (current) {
+      if (!briefPriority(story)) continue
+      const saved = rows.find(
+        (c) =>
+          c.id === story.id ||
+          c.story.event === story.event ||
+          c.replyIds?.includes(story.id) ||
+          story.related.some((r) => r.id === c.id)
+      )
+      if (saved) {
+        leads.set(saved, story)
+        continue
+      }
+    }
+    rows.push(localCard(story, official, !!current))
+  }
+  const { priority, rest } = splitBrief(
+    rows,
+    (c) => leads.get(c) || c.story,
+    (c) => c.evidence === '未经证实'
+  )
+  const ordered = [...priority, ...rest].slice(0, 30)
+  const grouped = new Map<Paper['groups'][number]['name'], Card[]>()
+  for (const [i, entry] of ordered.entries()) {
+    const section = i < priority.length ? '重置预告与新模型' : entry.section
+    if (!grouped.has(section)) grouped.set(section, [])
+    grouped.get(section)!.push(entry)
   }
   const groups = [...grouped].map(([name, cards]) => ({ name, cards }))
   const cards = groups.flatMap((group) => group.cards)
   cards.forEach((card, i) => (card.no = i + 1))
-  return { at: day, model: current?.model || '', focus: rows.slice(0, 3), groups, cards }
+  return { at: day, model: current?.model || '', focus: ordered.slice(0, 3), groups, cards }
 }
 export function morningText(paper: Paper) {
   const safe = (s: string) => s.replace(/[\x60*[\]<>\\]/g, '')
@@ -270,6 +305,7 @@ export function morningText(paper: Paper) {
             .map((r) => '> 本人补充 · ' + safe(originalText(r)).replace(/\s+/g, ' ') + '\n\n')
             .join('') +
           c.evidence +
+          (c.supplement ? ' · 本地补充' : '') +
           ' · [' +
           safe(c.story.sourceName) +
           '](' +

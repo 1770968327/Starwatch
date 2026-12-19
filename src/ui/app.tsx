@@ -317,8 +317,9 @@ function Workspace({
         else
           notify(
             '已同步 ' +
-              (result.total - result.failed) +
+              (result.total - result.failed - (result.cached || 0)) +
               ' 个来源' +
+              (result.cached ? '，' + result.cached + ' 个沿用缓存' : '') +
               (result.added ? '，新增 ' + result.added + ' 条' : '，暂无新报道') +
               (result.failed ? '，' + result.failed + ' 个未连接' : ''),
             result.failed ? 'info' : 'success'

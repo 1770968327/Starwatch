@@ -199,7 +199,7 @@ export async function exportPaper(data: Paper, images: boolean, status: (v: stri
           let b = y + 40
           line(two(c.no) + '    /    ' + two(data.cards.length), 86, b, 28, blue, 720)
           line(
-            c.evidence + (s.xReply ? '   ·   本人回复' : ''),
+            c.evidence + (s.xReply ? '   ·   本人回复' : '') + (c.supplement ? '   ·   本地补充' : ''),
             276,
             b,
             27,

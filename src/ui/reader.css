@@ -32,11 +32,6 @@
   padding: 0 0 0 clamp(18px, 2.1vw, 35px);
   gap: 8px;
   background: var(--paper);
-  -webkit-app-region: drag;
-}
-.reader-top button,
-.reader-top .win-buttons {
-  -webkit-app-region: no-drag;
 }
 .reader-top .meta {
   min-width: 0;

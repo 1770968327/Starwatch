@@ -18,11 +18,22 @@ const web: [string, string, string, boolean?][] = [
   ['status-openai', 'OpenAI 服务状态', 'https://status.openai.com/history.rss'],
   ['status-claude', 'Claude 服务状态', 'https://status.claude.com/history.rss']
 ]
+// Reddit retired public RSS on 2026-11-13. Only query these two fixed public
+// communities. HN submissions are a partial index, not a full subreddit feed.
+export const redditCommunities = new Map([
+  ['reddit-llama', 'LocalLLaMA'],
+  ['reddit-claude', 'ClaudeAI']
+])
 const press: [string, string, string, boolean?][] = [
   ['information', 'The Information · AI 商业', 'https://www.theinformation.com/feed', true],
   ['hn', 'Hacker News · AI', 'https://news.ycombinator.com/rss', true],
-  ['reddit-llama', 'Reddit · LocalLLaMA', 'https://www.reddit.com/r/LocalLLaMA/.rss'],
-  ['reddit-claude', 'Reddit · ClaudeAI', 'https://www.reddit.com/r/ClaudeAI/.rss']
+  ...Array.from(redditCommunities, ([id, community]): [string, string, string] => [
+    id,
+    'Reddit · ' + community + '（HN 收录）',
+    'https://hn.algolia.com/api/v1/search_by_date?query=reddit.com%2Fr%2F' +
+      community +
+      '%2F&restrictSearchableAttributes=url&tags=story&typoTolerance=false&hitsPerPage=50'
+  ])
 ]
 export const isForum = (id: string) => id === 'hn' || id.startsWith('reddit-')
 export const releasesWithAnchors = new Set(['devin', 'langchain', 'claude-code', 'glm'])

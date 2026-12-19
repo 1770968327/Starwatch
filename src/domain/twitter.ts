@@ -107,53 +107,211 @@ export function twitterPosts(html: string, source: Source, now = Date.now()): St
       if (reply) posts.set(id, reply)
       continue
     }
-    const url = 'https://x.com/' + account + '/status/' + id
     const summary = body || (video ? '这条帖文包含视频，可在 X 查看。' : '这条帖文包含图片。')
-    const title = teaser(summary.split('\n')[0], 92)
-    const extra = classify(title, summary, source)
-    const product = officialX(source.id)
-    // Keep the status ID even if an official launch also has a newsroom version.
-    const release = product
-      ? eventKey(title.replace(/\bis here\b|\bis our new flagship\b/i, 'is now available'))
-      : ''
-    if (product) {
-      extra.score = 99
-      extra.reasons.unshift('官方 X 原创帖 · 最高优先级')
-    }
-    if (!product && (isCompanyX(source.id) || isExpertX(source.id))) {
-      extra.score = Math.max(extra.score, isCompanyX(source.id) ? 86 : 82)
-      extra.reasons.unshift(isCompanyX(source.id) ? '官方账号动态' : '核心人物发言')
-    }
-    posts.set(id, {
-      ...extra,
-      id: hash(url),
-      event: 'x:' + id,
-      ...(release.startsWith('release:') ? { coverage: release } : {}),
-      ...(preview.length ? { xArticle: true } : {}),
-      source: source.id,
-      sourceName: source.name,
-      url,
-      published,
-      lang: isChinese(summary) ? 'zh' : 'en',
-      title,
-      summary,
-      image,
-      tags: [...new Set(['@' + account, 'X 动态', ...(product ? [product] : []), ...extra.tags])].slice(0, 6),
-      reasons: ['关注的 X 账号', ...extra.reasons],
-      readAt: 0,
-      savedAt: 0
-    })
+    posts.set(id, originalPost(source, account, id, published, summary, image, !!preview.length))
   }
   if (!valid) throw Error('X 未提供可读取的公开原创帖文')
   if (!posts.size) throw Error('X 公开主页暂未显示近 45 天的原创帖文')
   return [...posts.values()].sort((a, b) => b.published - a.published)
 }
 
-export async function twitterFeed(source: Source, fetch: typeof request, now = Date.now()): Promise<Story[]> {
+function originalPost(
+  source: Source,
+  account: string,
+  id: string,
+  published: number,
+  summary: string,
+  image?: string,
+  article = false
+): Story {
+  const url = 'https://x.com/' + account + '/status/' + id
+  const title = teaser(summary.split('\n')[0], 92)
+  const extra = classify(title, summary, source)
+  const product = officialX(source.id)
+  // Keep the status ID even if an official launch also has a newsroom version.
+  const release = product
+    ? eventKey(title.replace(/\bis here\b|\bis our new flagship\b/i, 'is now available'))
+    : ''
+  if (product) {
+    extra.score = 99
+    extra.reasons.unshift('官方 X 原创帖 · 最高优先级')
+  }
+  if (!product && (isCompanyX(source.id) || isExpertX(source.id))) {
+    extra.score = Math.max(extra.score, isCompanyX(source.id) ? 86 : 82)
+    extra.reasons.unshift(isCompanyX(source.id) ? '官方账号动态' : '核心人物发言')
+  }
+  return {
+    ...extra,
+    id: hash(url),
+    event: 'x:' + id,
+    ...(release.startsWith('release:') ? { coverage: release } : {}),
+    ...(article ? { xArticle: true } : {}),
+    source: source.id,
+    sourceName: source.name,
+    url,
+    published,
+    lang: isChinese(summary) ? 'zh' : 'en',
+    title,
+    summary,
+    image,
+    tags: [...new Set(['@' + account, 'X 动态', ...(product ? [product] : []), ...extra.tags])].slice(0, 6),
+    reasons: ['关注的 X 账号', ...extra.reasons],
+    readAt: 0,
+    savedAt: 0
+  }
+}
+
+// Only fixed, built-in handles may reach the public RSS index. It supplies
+// candidate IDs, never article text, authors, images, or URLs to fetch.
+const indexHost = 'shitter.privacy2026.st'
+const maxAge = 45 * DAY
+const indexTtl = 40 * 60000
+
+// A pooled connection may expire between refreshes. Retry one interrupted
+// read, but never retry HTTP errors, redirects, certificate or access errors.
+async function readPublic(fetch: typeof request, url: string, timeout: number, cap?: number) {
+  const opts = { timeout, cap, redirects: 0 }
+  try {
+    return await fetch(url, opts)
+  } catch (e) {
+    if (!(e instanceof Error) || !/^(?:请求超时|数据接收中断)$/.test(e.message)) throw e
+    return fetch(url, { ...opts, timeout: Math.min(timeout, 8500), headers: { Connection: 'close' } })
+  }
+}
+
+function indexedIds(xml: string, account: string, now: number) {
+  const $ = load(xml, { xml: true })
+  const channel = $('rss > channel')
+  if (
+    channel.length !== 1 ||
+    !channel
+      .children('title')
+      .first()
+      .text()
+      .trim()
+      .toLowerCase()
+      .endsWith('/ @' + account)
+  )
+    throw Error('公开索引与 X 账号不符')
+  const ids = new Map<string, number>()
+  for (const node of channel.children('item').slice(0, 160).toArray()) {
+    const item = $(node)
+    if (item.children('dc\\:creator').text().trim().toLowerCase() !== '@' + account) continue
+    if (/^(?:Pinned:\s*)?(?:RT by|R to|RT)\s+@/i.test(item.children('title').text().trim())) continue
+    const link = item.children('link').text().trim()
+    const m = /^https?:\/\/([^/]+)\/([\w]{1,15})\/status\/(\d{18,19})(?:#m)?$/i.exec(link)
+    if (!m || m[1].toLowerCase() !== indexHost || m[2].toLowerCase() !== account) continue
+    const time = postTime(m[3])
+    const stamp = Date.parse(item.children('pubDate').text().trim())
+    if (!Number.isFinite(stamp) || Math.abs(stamp - time) > 2000 || time < now - maxAge || time > now + 60000)
+      continue
+    ids.set(m[3], time)
+  }
+  return [...ids].sort((a, b) => b[1] - a[1]).slice(0, 5)
+}
+
+function embeddedPost(json: string, source: Source, account: string, id: string, published: number) {
+  const post = JSON.parse(json)
+  const ref = status(String(post?.url || ''))
+  if (
+    !ref ||
+    ref[1].toLowerCase() !== account ||
+    ref[2] !== id ||
+    typeof post.author_url !== 'string' ||
+    profile(post.author_url) !== account ||
+    typeof post.html !== 'string'
+  )
+    throw Error('X 未确认帖文作者或编号')
+  const $ = load(post.html)
+  $('script,style,iframe,svg,noscript,blockquote blockquote').remove()
+  const quote = $('blockquote.twitter-tweet')
+  const p = quote.children('p').first()
+  const matches = quote
+    .children('a')
+    .toArray()
+    .some((a) => {
+      const link = status($(a).attr('href') || '')
+      return link?.[1].toLowerCase() === account && link[2] === id
+    })
+  if (quote.length !== 1 || !matches) throw Error('X 未确认原帖链接')
+  p.find('br').replaceWith('\n')
+  const summary = p.text().split(/\n+/).map(clean).filter(Boolean).join('\n').slice(0, 4800)
+  if (!summary) throw Error('X 未返回可展示的帖文')
+  const item = originalPost(source, account, id, published, summary)
+  item.reasons.unshift('公开 RSS 索引 · 正文来自 X 嵌入预览')
+  return item
+}
+
+type Timeline = { items: Story[]; indexed?: boolean; partial?: boolean; cached?: boolean }
+export class PublicXIndex {
+  private limited = false
+  constructor(private known: (id: string) => Story | undefined = () => undefined) {}
+
+  async read(source: Source, fetch: typeof request, now: number): Promise<Timeline> {
+    const account = profile(source.url)
+    const builtin = xIndex.get(source.id)
+    if (!builtin || builtin.handle.toLowerCase() !== account || source.group !== 'twitter')
+      throw Error('X 主页需要 JavaScript，手动关注的账号不会发送到公开索引')
+    if (source.xIndexAt && !source.error && now >= source.xIndexAt && now - source.xIndexAt < indexTtl)
+      return { items: [], cached: true }
+    try {
+      if (this.limited) throw Error('公开索引或 X 预览已限流，暂停本轮补查')
+      const feed = await readPublic(
+        fetch,
+        'https://' + indexHost + '/' + builtin.handle + '/rss',
+        11000,
+        1200000
+      )
+      const ids = indexedIds(feed.data.toString('utf8'), account, now)
+      if (!ids.length) throw Error('公开索引没有近 45 天可核对的原帖')
+      const items: Story[] = []
+      for (const [id, published] of ids) {
+        const url = 'https://x.com/' + account + '/status/' + id
+        const known = this.known(hash(url))
+        if (known?.source === source.id && known.url === url && known.event === 'x:' + id) {
+          items.push(known)
+          continue
+        }
+        if (this.limited) break
+        const original = 'https://x.com/' + builtin.handle + '/status/' + id
+        try {
+          const response = await readPublic(
+            fetch,
+            'https://publish.x.com/oembed?omit_script=true&url=' + encodeURIComponent(original),
+            6500,
+            96000
+          )
+          items.push(embeddedPost(response.data.toString('utf8'), source, account, id, published))
+        } catch (e) {
+          if (/HTTP 429\b/.test(String(e))) this.limited = true
+          if (!/HTTP 404\b/.test(String(e))) break
+        }
+      }
+      if (!items.length) throw Error(this.limited ? 'X 预览已限流' : 'X 未能核对公开索引中的原帖')
+      return { items, indexed: true, partial: items.length < ids.length }
+    } catch (e) {
+      if (/HTTP 429\b/.test(String(e))) this.limited = true
+      throw Error('X 主页无帖文，' + (e instanceof Error ? e.message : '公开索引不可用'))
+    }
+  }
+}
+
+export async function readTimeline(
+  source: Source,
+  fetch: typeof request,
+  now: number,
+  index?: PublicXIndex
+): Promise<Timeline> {
   const account = profile(source.url)
-  const result = await fetch('https://x.com/' + (xIndex.get(source.id)?.handle || account), {
-    timeout: 11000,
-    redirects: 0
-  })
-  return twitterPosts(result.data.toString('utf8'), source, now)
+  const result = await readPublic(fetch, 'https://x.com/' + (xIndex.get(source.id)?.handle || account), 11000)
+  const html = result.data.toString('utf8')
+  if (!/<article\b/i.test(html) && /<title>\s*X\s*<\/title>/i.test(html) && /<script\b/i.test(html)) {
+    if (index) return index.read(source, fetch, now)
+    throw Error('X 主页需要 JavaScript，未返回公开原创帖文')
+  }
+  return { items: twitterPosts(html, source, now) }
+}
+
+export async function twitterFeed(source: Source, fetch: typeof request, now = Date.now()): Promise<Story[]> {
+  return (await readTimeline(source, fetch, now)).items
 }

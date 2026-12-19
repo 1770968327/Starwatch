@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Input, Modal, Select } from './controls'
+import { Button, Input, Modal, Select, Switch } from './controls'
 import { ArrowUpRight, AtSign, RefreshCw, UserPlus, Zap } from 'lucide-react'
 import { officialX, xIndex, isExpertX, isCompanyX } from '../shared/official'
 import { ago, dateKey, matches, type Source } from '../shared/model'
@@ -95,7 +95,7 @@ function ReplyOptions() {
       </small>
       <Modal
         open={open}
-        title="重要回复"
+        title="重要回复与公开索引"
         width={480}
         cancelText="取消"
         okText="保存并查询"
@@ -110,6 +110,26 @@ function ReplyOptions() {
         }}
       >
         <div className="v-fields">
+          <div className="split">
+            <strong>内置账号使用备用索引</strong>
+            <Switch
+              aria-label="内置账号使用备用索引"
+              checked={data.prefs.xPublicIndex}
+              disabled={busy || !!sync}
+              onChange={async (xPublicIndex) => {
+                setBusy(true)
+                try {
+                  await update({ xPublicIndex })
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            />
+          </div>
+          <small>
+            开关即时生效。X 主页只返回加载页时，向 shitter.privacy2026.st 查询内置账号的公开帖文编号，再从 X
+            读取预览。每次最多 5 条，索引缓存 40 分钟。手动添加的账号不使用此服务。
+          </small>
           <p>公开讨论会随同步检查近期帖文。本人答复单独列出，其他人的有用评论附在原帖下。</p>
           <label>
             补充查询 · X API Bearer Token（可选）
@@ -160,6 +180,9 @@ export function TwitterPanel({
   const label = (s: Source) => xIndex.get(s.id)?.name || s.name
   const success = selected ? selected.lastSuccess : Math.max(0, ...sources.map((s) => s.lastSuccess || 0))
   const error = selected ? selected.error : failures.length ? failures.length + ' 个账号同步失败' : ''
+  const indexed = selected ? [selected] : sources
+  const viaIndex = indexed.filter((s) => s.xIndexAt && !s.error)
+  const partial = viaIndex.some((s) => s.xPartial)
   const status = success ? ago(success, now) + '同步' : sync ? '正在同步' : '等待同步'
   const alerts = prefs.breaking && Object.values(prefs.channels).some(Boolean)
   const sent = data.deliveries.filter(
@@ -213,6 +236,12 @@ export function TwitterPanel({
               ) : (
                 <>
                   <span className={success ? 'ok-dot' : undefined} /> {status}
+                  {!!viaIndex.length && (
+                    <span title="备用索引只提供编号，帖文预览由 X 返回。可在重要回复中关闭。">
+                      {' · '}
+                      {selected ? '' : viaIndex.length + ' 个账号用'}公开索引{partial ? '（部分可读）' : ''}
+                    </span>
+                  )}
                 </>
               )}
             </p>

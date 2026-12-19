@@ -1,6 +1,7 @@
 import type { Story } from './model'
 import { firstParty, isForum } from './channels'
 import { isCompanyX, isExpertX } from './official'
+import { splitBrief } from './priority'
 
 export const lanes = [
   { label: 'X 官方与核心人物', percent: 50 },
@@ -51,36 +52,45 @@ export function balance<T>(
 ) {
   const bins: T[][] = [[], [], [], []]
   const publishers = new Map<string, number>()
-  for (const row of rows) {
+  const { priority, rest } = splitBrief(rows, get, uncertain)
+  if (priority.length >= limit) return priority.slice(0, limit)
+  const pinned = new Set(priority)
+  for (const row of [...priority, ...rest]) {
     const s = get(row),
       group = lane(s, uncertain(row))
     const key = s.source.startsWith('status-') ? 'service-status' : s.source
     const cap = group === 2 ? 3 : group === 3 ? 2 : key === 'service-status' ? 1 : Infinity
     const n = publishers.get(key) || 0
-    if (n >= (final ? cap : cap * 3)) continue
+    if (!pinned.has(row) && n >= (final ? cap : cap * 3)) continue
     publishers.set(key, n + 1)
     bins[group].push(row)
   }
-  bins[0].sort((a, b) => leadBonus(get(b)) - leadBonus(get(a)))
+  bins[0].sort(
+    (a, b) => Number(pinned.has(b)) - Number(pinned.has(a)) || leadBonus(get(b)) - leadBonus(get(a))
+  )
   const primary = bins[0].length + bins[1].length
   // A quiet day may have a shorter issue. Do not fill a 30-card paper with secondary news.
   let size = Math.min(
     limit,
     bins.reduce((n, b) => n + b.length, 0),
-    final ? Math.max(12, Math.round(primary / 0.8)) : limit
+    final ? Math.max(12, priority.length, Math.round(primary / 0.8)) : limit
   )
   // Prefer the largest well-supplied edition (20–30). On a sparse day,
   // use available material rather than dropping all items from an active tier.
   if (final)
-    for (let n = size; n >= 20; n--) {
+    for (let n = size; n >= Math.max(20, priority.length); n--) {
       if (quotas(n).every((q, i) => bins[i].length >= q || (i === 3 && bins[i].length === 0))) {
         size = n
         break
       }
     }
   const targets = quotas(size)
-  const selected = new Set<T>()
-  for (const [i, bin] of bins.entries()) for (const row of bin.slice(0, targets[i])) selected.add(row)
+  const selected = new Set(priority)
+  for (const [i, bin] of bins.entries())
+    for (const row of bin.slice(0, targets[i])) {
+      if (selected.size >= size) break
+      selected.add(row)
+    }
   for (const [i, bin] of bins.entries()) {
     if (final && i === 3) {
       if (selected.size < size && !targets[3] && bin.length) selected.add(bin[0])
@@ -91,9 +101,9 @@ export function balance<T>(
       selected.add(row)
     }
   }
-  const chosen = rows.filter((r) => selected.has(r))
+  const chosen = rest.filter((r) => selected.has(r))
   // Keep the model's ranking inside each priority class. A high-value reply
   // should be visible among the leads even with a crowded news day.
-  const priority = (r: T) => (uncertain(r) ? -1 : leadBonus(get(r)) === 2 ? 1 : 0)
-  return chosen.sort((a, b) => priority(b) - priority(a))
+  const weight = (r: T) => (uncertain(r) ? -1 : leadBonus(get(r)) === 2 ? 1 : 0)
+  return [...priority, ...chosen.sort((a, b) => weight(b) - weight(a))]
 }

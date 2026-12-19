@@ -566,10 +566,7 @@ function About() {
             查看说明
           </Button>
         </Option>
-        <Option
-          title="开源许可"
-          desc="巡星采用 GPL-3.0-only。查看对应源码链接、许可全文及第三方组件声明。"
-        >
+        <Option title="开源许可" desc="巡星采用 GPL-3.0-only。查看对应源码链接、许可全文及第三方组件声明。">
           <Button
             icon={<BookOpenText size={15} />}
             onClick={() => void run(() => window.tide.control('licenses'))}
@@ -908,6 +905,13 @@ export function Sources() {
                 <>
                   <span className="ok-dot" />
                   {ago(s.lastSuccess, now)} · {s.count ?? 0} 条
+                  {s.xIndexAt
+                    ? s.xPartial
+                      ? ' · 索引部分可读'
+                      : ' · 公开索引'
+                    : s.googleNews
+                      ? ' · Google 新闻'
+                      : ''}
                 </>
               )}
             </div>

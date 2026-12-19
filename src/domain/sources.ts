@@ -11,6 +11,14 @@ function source(
 ): Source {
   return { id, name, url, lang, group, filter, enabled: true }
 }
+export const geekIndex = source(
+  'geek',
+  '极客公园（Google 新闻收录）',
+  'https://news.google.com/rss/search?q=site%3Awww.geekpark.net%2Fnews%2F&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans',
+  'zh',
+  'media',
+  true
+)
 export const builtins: Source[] = [
   ...xDefaults,
   ...newChannels,
