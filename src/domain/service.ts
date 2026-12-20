@@ -254,6 +254,8 @@ export class NewsService {
     this.pending = this.collect().finally(() => {
       this.pending = undefined
       this.sync = undefined
+      // Publish the completed snapshot only after releasing the sync state.
+      // Both scheduled and manual refreshes use this notification.
       this.hooks.event({ kind: 'change' })
     })
     return this.pending
@@ -365,7 +367,7 @@ export class NewsService {
         })
       p.done++
       signal()
-      if (!prev && (p.done === Math.min(5, p.total) || p.done === Math.max(1, p.total - 3)))
+      if (!prev && p.done < p.total && (p.done === 5 || p.done === Math.max(1, p.total - 3)))
         this.hooks.event({ kind: 'change' })
     }
     // An index lookup can require several requests. Keep other sources moving
@@ -409,9 +411,9 @@ export class NewsService {
       this.store.prune()
       this.store.set('pruned', dateKey(now))
     }
-    this.hooks.event({ kind: 'change' })
     if (updated > 0 || extra) {
       void this.alerts(Date.now()).catch(() => {})
+      if (!added.length) return p
       const newIds = new Set(added.map((s) => s.id))
       const candidates = this.news().filter(
         (s) => newIds.has(s.id) && !s.related.some((other) => !!other.translated || !newIds.has(other.id))

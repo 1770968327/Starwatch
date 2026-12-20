@@ -555,6 +555,24 @@ function About() {
           <span>Windows 桌面版 · v{data.version}</span>
         </div>
       </div>
+      <Group title="更新日志">
+        <Option
+          title="Windows 11 同步兼容性"
+          desc="修复启动或同步时窗口可能无响应的问题。标题栏按来源显示进度，同步完成后只刷新一次新闻列表。"
+        >
+          <time className="muted" dateTime="2026-12-20">
+            2026-12-20
+          </time>
+        </Option>
+        <Option
+          title="新闻简报与订阅源"
+          desc="今日重点最多显示 6 条，优先展示 Tibo 的额度重置预告和新模型发布。为部分 X 账号和媒体来源增加备用索引。"
+        >
+          <time className="muted" dateTime="2026-12-19">
+            2026-12-19
+          </time>
+        </Option>
+      </Group>
       <Group title="关于阅读数据">
         <Option title="本地数据" desc="收藏、阅读历史、翻译和推送记录保存在当前用户的数据目录。">
           <Button icon={<FolderOpen size={15} />} onClick={() => void run(() => window.tide.control('data'))}>

@@ -32,7 +32,6 @@ import {
   type Edition,
   type Navigation,
   type Preferences,
-  type Progress,
   type SettingsSection,
   type Snapshot,
   type Story
@@ -57,7 +56,7 @@ export interface Desk {
   update: (p: Partial<Preferences>, keys?: Changes['keys']) => Promise<boolean>
   refresh: () => void
   reload: () => Promise<void>
-  sync?: Progress
+  sync: boolean
   share: (s: Share) => void
   run: (fn: () => Promise<any>, msg?: string) => Promise<boolean>
   archive: (d: Delivery) => void

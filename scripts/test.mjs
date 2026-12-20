@@ -134,7 +134,7 @@ const vault = {
 function store() {
   return new NewsStore(':memory:', vault)
 }
-test('WebView2 uses native.ts for dragging even while the sync icon animates', () => {
+test('WebView2 styles never define CSS window drag regions', () => {
   // Each animated frame can otherwise rebuild dozens of child HWNDs on Windows.
   for (const file of fs.readdirSync('src/ui', { recursive: true }).filter((name) => name.endsWith('.css'))) {
     const css = postcss.parse(fs.readFileSync(path.join('src/ui', file), 'utf8'))
@@ -611,6 +611,71 @@ test('AI summaries use only a configured service, are cached and support origina
   await assert.rejects(translate(sample, db, async () => post({})))
   db.close()
 })
+for (const count of [1, 10]) {
+  test(
+    'refresh clears progress before one final change event with ' + (count === 1 ? 'one feed' : 'ten feeds'),
+    async () => {
+      const db = store()
+      db.configure({
+        prefs: {
+          interval: 0,
+          morning: false,
+          weekly: false,
+          breaking: false,
+          codexDaily: false,
+          autoTranslate: false,
+          codexAutoTranslate: false
+        }
+      })
+      db.set('sources', [
+        ...builtins.map((s) => ({ ...s, enabled: false })),
+        ...Array.from({ length: count }, (_, i) => ({
+          ...src,
+          id: 'test-' + i,
+          group: 'custom',
+          url: src.url + i
+        }))
+      ])
+      const changes = []
+      let calls = 0
+      let offline = false
+      const svc = new NewsService(db, {
+        version: 'qa',
+        event(event) {
+          if (event.kind !== 'change') return
+          const { sync, entries } = svc.snapshot()
+          changes.push([sync?.done, entries.length])
+        },
+        send: async () => assert.fail('unexpected notification'),
+        convert: async () => null,
+        fetch: async () => {
+          calls++
+          if (offline) throw Error('HTTP 503')
+          return post(rss('AI 新闻测试 ' + calls, Date.now(), calls))
+        }
+      })
+      try {
+        const first = svc.refresh()
+        assert.equal(svc.refresh(), first)
+        assert.equal((await first).added, count)
+        assert.equal(calls, count)
+        // First-run previews must contain usable stories while more feeds are pending.
+        const previews = count === 1 ? [] : [5, 7].map((done) => [done, done])
+        assert.deepEqual(changes.splice(0), [...previews, [undefined, count]])
+
+        assert.equal((await svc.refresh()).added, count)
+        assert.deepEqual(changes.splice(0), [[undefined, 2 * count]])
+        offline = true
+        assert.equal((await svc.refresh()).failed, count)
+        assert.deepEqual(changes, [[undefined, 2 * count]])
+      } finally {
+        svc.stop()
+        db.close()
+      }
+    }
+  )
+}
+
 test('network outage does not remove existing stories, concurrent refresh coalesces, private settings omitted', async () => {
   const db = store()
   db.configure({

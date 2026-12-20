@@ -19,6 +19,7 @@
     "test:usage-cli": "node scripts/usage-cli-test.mjs",
     "test:daily": "node scripts/daily-test.mjs",
     "test:daily-ui": "node scripts/daily-ui-test.mjs",
+    "test:sync-ui": "node scripts/sync-ui-test.mjs",
     "test:twitter": "node scripts/twitter-test.mjs",
     "test:github": "node scripts/github-test.mjs",
     "test:discovery": "node scripts/discovery-test.mjs && node scripts/project-filters-test.mjs",
@@ -52,7 +53,7 @@
     "test:sync": "npm run build && node scripts/native.mjs live",
     "test:migration": "npm run build && node scripts/native.mjs upgrade",
     "test:reader-return": "node scripts/reader-return-test.mjs",
-    "test:ui": "npm run test:reader-return && npm run test:exe && npm run test:starwatch && npm run test:daily-ui && npm run test:github"
+    "test:ui": "npm run test:sync-ui && npm run test:reader-return && npm run test:exe && npm run test:starwatch && npm run test:daily-ui && npm run test:github"
   },
   "overrides": {
     "glob": "14.0.9",

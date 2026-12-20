@@ -36,24 +36,26 @@ function EvidenceBlock({ card, open }: { card: Card; open: () => void }) {
             {s.lang === 'en' ? '英文原文' : '中文原文'} · {dateLabel(s.published)} {clock(s.published)}
           </span>
         </span>
-        {s.xReply?.context && (
-          <span className="proof-parent">
-            上文{s.xReply.to ? ' @' + s.xReply.to : ''} · {teaser(s.xReply.context, 125)}
+        <span className="proof-preview">
+          {s.xReply?.context && (
+            <span className="proof-parent">
+              上文{s.xReply.to ? ' @' + s.xReply.to : ''} · {teaser(s.xReply.context, 125)}
+            </span>
+          )}
+          <span className="proof-quote" lang={s.lang}>
+            {teaser(excerpt || s.title, post ? 840 : 560)}
           </span>
-        )}
-        <span className="proof-quote" lang={s.lang}>
-          {teaser(excerpt || s.title, post ? 840 : 560)}
+          {card.otherReplies?.map((r) => (
+            <span className="proof-parent" key={r.id}>
+              本人补充 · {teaser(r.summary, 340)}
+            </span>
+          ))}
+          {s.xComments?.map((c) => (
+            <span className="proof-parent" key={c.id}>
+              社区评论 · @{c.handle}　{teaser(c.text, 135)}
+            </span>
+          ))}
         </span>
-        {card.otherReplies?.map((r) => (
-          <span className="proof-parent" key={r.id}>
-            本人补充 · {teaser(r.summary, 340)}
-          </span>
-        ))}
-        {s.xComments?.map((c) => (
-          <span className="proof-parent" key={c.id}>
-            社区评论 · @{c.handle}　{teaser(c.text, 135)}
-          </span>
-        ))}
       </span>
       <Photo s={s} />
       <ArrowUpRight size={16} aria-hidden />

@@ -63,7 +63,18 @@ function Bar({
   dark: boolean
   query: string
 }) {
-  const { now, data, go, refresh, sync, update, page } = useDesk()
+  const { now, data, go, refresh, update, page } = useDesk()
+  // Only the title bar needs the per-source counter. Keep the rest of the
+  // workspace stable while a long sync advances.
+  const [sync, setProgress] = useState<Progress | undefined>(data.sync)
+  useEffect(() => setProgress(data.sync), [data.sync, data.lastAttempt])
+  useEffect(
+    () =>
+      window.tide.onEvent((s) => {
+        if (s.kind === 'sync') setProgress(s.progress)
+      }),
+    []
+  )
   const online = data.sources.filter((s) => s.enabled)
   const failed = online.length > 0 && online.every((s) => s.error)
   const stamp = data.lastSync
@@ -95,9 +106,10 @@ function Bar({
               className={cx('refresh', failed && 'err')}
               onClick={refresh}
               disabled={!!sync}
-              aria-label="立即刷新"
+              aria-label={sync ? status : '立即刷新'}
+              aria-busy={!!sync}
             >
-              <RefreshCw className={sync ? 'spin' : ''} size={15} />
+              <RefreshCw size={15} />
               <span>{status}</span>
             </button>
           </Tooltip>
@@ -119,11 +131,14 @@ function Bar({
       </IconBtn>
       <span className="divider" />
       <WindowControls />
-      {sync && (
-        <motion.div
+      {sync && sync.total > 0 && (
+        <div
           className="progress"
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: Math.max(0.02, sync.done / sync.total) }}
+          role="progressbar"
+          aria-label="同步进度"
+          aria-valuenow={sync.done}
+          aria-valuemax={sync.total}
+          style={{ transform: 'scaleX(' + sync.done / sync.total + ')' }}
         />
       )}
     </div>
@@ -158,7 +173,7 @@ function Workspace({
   const [share, setShare] = useState<Share | null>(null)
   const [record, setRecord] = useState<Delivery | null>(null)
   const [compact, setCompact] = useState(() => localStorage.getItem('compact') === '1')
-  const [sync, setSync] = useState<Progress | undefined>(data.sync)
+  const [sync, setSync] = useState(!!data.sync)
   const [active, setActive] = useState<Story | null>(null)
   const [queue, setQueue] = useState<Story[]>([])
   const scroller = useRef<HTMLElement>(null)
@@ -270,16 +285,13 @@ function Workspace({
     return () => clearInterval(timer)
   }, [])
   useEffect(() => {
-    setSync(data.sync)
+    setSync(!!data.sync)
   }, [data.sync, data.lastAttempt])
   useEffect(
     () =>
       window.tide.onEvent((s) => {
-        if (s.kind === 'sync') setSync(s.progress)
-        if (s.kind === 'change') {
-          setNow(Date.now())
-          void reload()
-        }
+        if (s.kind === 'sync') setSync(!!s.progress)
+        if (s.kind === 'change') setNow(Date.now())
         if (s.kind === 'notice' && s.message) notify(s.message, 'info')
         if (s.kind === 'show') {
           const current = ref.current
@@ -298,7 +310,7 @@ function Workspace({
           }
         }
       }),
-    [reload, notify]
+    [notify]
   )
   const update = useCallback(
     async (p: Partial<Preferences>, keys?: Changes['keys']) =>
@@ -312,7 +324,6 @@ function Workspace({
     () =>
       void run(async () => {
         const result = await window.tide.refresh()
-        await reload()
         if (result.failed === result.total) notify('没有来源成功更新，已保留缓存', 'error')
         else
           notify(
@@ -325,7 +336,7 @@ function Workspace({
             result.failed ? 'info' : 'success'
           )
       }),
-    [reload, notify, run]
+    [notify, run]
   )
   useEffect(
     () =>
@@ -465,15 +476,23 @@ function Root() {
         fail('')
       }
     } catch (e) {
-      fail(errText(e))
+      if (req === token.current) fail(errText(e))
     }
   }, [])
   useEffect(() => {
+    // A fast sync can finish while the initial snapshot is still in flight,
+    // before Workspace mounts. Subscribe first so its final change is not lost.
+    const off = window.tide.onEvent((s) => {
+      if (s.kind === 'change') void reload()
+    })
     void reload()
     const query = matchMedia('(prefers-color-scheme: dark)')
     const listener = () => setNight(query.matches)
     query.addEventListener('change', listener)
-    return () => query.removeEventListener('change', listener)
+    return () => {
+      off()
+      query.removeEventListener('change', listener)
+    }
   }, [reload])
   const reduce = useReducedMotion()
   const p = data.prefs,

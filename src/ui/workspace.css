@@ -255,8 +255,8 @@ time {
   border-radius: 50%;
   background: var(--accent);
 }
-/* native.ts handles window dragging. WebView2 can flood the UI thread with
-   draggable region updates while the sync icon spins on high-refresh displays. */
+/* Keep dragging in native.ts. On Windows 11, animated WebView2 drag regions
+   can flood the UI thread with child window updates during sync. */
 .titlebar {
   display: flex;
   align-items: center;

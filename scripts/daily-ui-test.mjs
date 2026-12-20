@@ -79,6 +79,9 @@ for (let i = 0; i < 30; i++) {
     id,
     title,
     body,
+    ...(i === 1
+      ? { original: Array.from({ length: 15 }, (_, n) => 'Source line ' + (n + 1)).join('\n') }
+      : {}),
     mark: i === 0 ? '下次额度重置时间' : '关键数字',
     section: sections[i % 8],
     evidence: i === 0 ? '内部人员透露' : i === 3 ? '未经证实' : '官方确认'
@@ -255,6 +258,11 @@ try {
   ]) {
     await page.evaluate((theme) => window.tide.configure({ prefs: { theme } }), theme)
     await resize(page, width, height)
+    const preview = page.locator('.proof-preview').filter({ hasText: 'Source line 15' })
+    const lines = await preview.evaluate(
+      (el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)
+    )
+    assert(Math.abs(lines - 5) < 0.1, 'Long source previews should show five complete lines')
     await page.screenshot({ path: path.join(output, 'morning-' + theme + '.png'), animations: 'disabled' })
     const clipped = await page.evaluate(() =>
       [

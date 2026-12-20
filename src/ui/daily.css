@@ -583,7 +583,7 @@
   gap: 14px;
   width: 100%;
   text-align: left;
-  padding: 15px;
+  padding: 10px 15px;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--quiet);
@@ -618,27 +618,38 @@
   min-width: 0;
   flex: 1;
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 .proof-source {
   font-size: 0.77rem;
   gap: 7px;
   color: var(--sub);
 }
-.proof-quote {
-  user-select: text;
-  white-space: pre-line;
+.proof-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
-.proof-source {
-  flex-wrap: wrap;
+.proof-quote {
+  display: block;
+  user-select: text;
+  white-space: pre-line;
+}
+.proof-parent {
+  display: block;
+}
+.proof-parent:first-child {
+  overflow: clip;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .proof-source strong {
   font-weight: 650;
   color: var(--ink);
 }
-.proof-quote,
-.proof-parent,
+.proof-preview,
 .reply-options small,
 .paper-flow footer,
 .paper-note,
@@ -694,12 +705,6 @@
   .daily-paper .page-title .actions {
     gap: 6px;
     flex-shrink: 1;
-  }
-  .paper-proof {
-    flex-wrap: wrap;
-  }
-  .proof-copy {
-    flex-basis: 75%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
