@@ -251,7 +251,18 @@ try {
     await document.fonts.ready
     await window.tide.configure({ prefs: { images: true } })
   })
-  await page.locator('.paper-proof img').first().waitFor()
+  // Six leads can push the first thumbnail below the fold. Scroll to trigger lazy loading.
+  const firstProof = page.locator('.paper-proof').first()
+  await firstProof.scrollIntoViewIfNeeded()
+  const photo = firstProof.locator('img')
+  await photo.waitFor()
+  assert(
+    await photo.evaluate(async (image) => {
+      await image.decode()
+      return image.naturalWidth > 0 && image.naturalHeight > 0
+    })
+  )
+  await page.locator('#news-body').evaluate((el) => el.scrollTo({ top: 0, behavior: 'instant' }))
   for (const [width, height, theme] of [
     [1340, 900, 'light'],
     [1010, 725, 'dark']

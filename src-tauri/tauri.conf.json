@@ -1,6 +1,6 @@
 {
   "productName": "巡星 Starwatch",
-  "version": "3.3.3",
+  "version": "3.3.4",
   "identifier": "cn.tidenews.reader",
   "build": {
     "frontendDist": "../out/native-ui"

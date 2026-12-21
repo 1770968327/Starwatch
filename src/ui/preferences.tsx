@@ -557,6 +557,14 @@ function About() {
       </div>
       <Group title="更新日志">
         <Option
+          title="简报原文预览"
+          desc="原文预览最多显示 5 行，短帖按内容收起。点击卡片可继续阅读，导出的内容保持完整。"
+        >
+          <time className="muted" dateTime="2026-12-20">
+            2026-12-20
+          </time>
+        </Option>
+        <Option
           title="Windows 11 同步兼容性"
           desc="修复启动或同步时窗口可能无响应的问题。标题栏按来源显示进度，同步完成后只刷新一次新闻列表。"
         >

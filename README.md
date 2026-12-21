@@ -1,6 +1,6 @@
 # 巡星 Starwatch
 
-**Windows 上的个人 AI 行业阅读器** · v3.3.3 · Windows 10 / 11 x64 · Tauri 2 + Rust
+**Windows 上的个人 AI 行业阅读器** · v3.3.4 · Windows 10 / 11 x64 · Tauri 2 + Rust
 
 早上用一份简报了解 AI 行业，白天追踪官方发布和关注的 X 账号。遇到英文长文，可以在同一个窗口离线翻译全文，按段落对照阅读。
 
@@ -32,7 +32,7 @@
 
 打开「X 关注」管理账号，在「我的关注」添加关键词。需要手机提醒时，到「推送设置」配置企业微信群机器人或 Server 酱，先发送测试消息。
 
-> v3.3.3 的 Windows 程序尚未进行代码签名。若出现[系统提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，请先确认仓库和发布者可信，再按[校验步骤](docs/发布到GitHub.md)核对 SHA-256。
+> v3.3.4 的 Windows 程序尚未进行代码签名。若出现[系统提示](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，请先确认仓库和发布者可信，再按[校验步骤](docs/发布到GitHub.md)核对 SHA-256。
 
 **换电脑**　程序与个人数据分开保存。只下载 EXE 时，收藏、订阅和设置不会从另一台电脑自动同步。需要在线摘要、手机推送或 Codex CLI 时，在新电脑上重新配置相应服务。详见[备份与隐私说明](docs/PRIVACY.md)。
 
@@ -116,6 +116,6 @@ npm.cmd run test:ui
 
 界面使用 [React](https://github.com/facebook/react)、[shadcn/ui](https://github.com/shadcn-ui/ui)、[Tailwind CSS 4](https://github.com/tailwindlabs/tailwindcss)、[Motion](https://github.com/motiondivision/motion) 和 [Lucide](https://github.com/lucide-icons/lucide)。内置[霞鹜 975 圆体](https://github.com/lxgw/975Yuan)、[Nunito](https://fontsource.org/fonts/nunito) 与 [OPUS-MT 英译中模型](https://huggingface.co/Xenova/opus-mt-en-zh)。另见[封面生成记录](assets/生成记录.md)。
 
-自 v3.3.3 起，巡星自有代码按 [GNU 通用公共许可证第三版](LICENSE)（`GPL-3.0-only`）发布，不提供任何担保。分发修改后的程序时，请遵守 GPL 第三版并提供相应源码。可下载 [v3.3.3 对应源码](https://github.com/1770968327/Starwatch/archive/refs/tags/v3.3.3.zip)，或在各发行版的 **Assets** 中选择 **Source code**。
+自 v3.3.3 起，巡星自有代码按 [GNU 通用公共许可证第三版](LICENSE)（`GPL-3.0-only`）发布，不提供任何担保。分发修改后的程序时，请遵守 GPL 第三版并提供相应源码。在 [Releases](https://github.com/1770968327/Starwatch/releases) 找到与程序版本一致的发行版，在 **Assets** 中选择 **Source code**。本地构建可用版本菜单导出相应标签的源码。
 
 第三方软件、字体、模型和媒体内容遵循各自条款。随包许可见「设置 → 关于 → 许可清单」。旧版保留原发布内容及历史记录。
