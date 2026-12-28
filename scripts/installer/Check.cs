@@ -55,6 +55,8 @@ internal static class Check
             string desktop = Path.Combine(dir,"桌面.lnk"), menu = Path.Combine(dir,"菜单.lnk");
             Require(!Directory.Exists(dir) && Registry.CurrentUser.OpenSubKey(Build.Key)==null,"clean start");
             var ui = new Setup();
+            Require(ui.View.Title=="安装速览","new application name");
+            Require(ui.Find<TextBlock>("Subtitle").Text=="B L I N K","English subtitle");
             var location = ui.Find<TextBox>("Location");
             Require(location.Text == Setup.DefaultDir,"per-user location");
             location.Text = @"D:\Applications\Starwatch";
@@ -83,12 +85,13 @@ internal static class Check
             op.GetAwaiter().GetResult();
             if (!File.Exists(app)) Console.Error.WriteLine(ui.Find<TextBlock>("Hint").Text);
             Require(File.Exists(app) && new FileInfo(app).Length==Build.AppBytes && File.Exists(un),"installed application and uninstaller");
-            Require(ui.Find<TextBlock>("Action").Text=="启动巡星","wizard completed");
+            Require(ui.Find<TextBlock>("Action").Text=="启动速览","wizard completed");
             Shot(ui,root,"finished",1);
             Require(Target(desktop)==app && Target(menu)==app,"shortcut targets");
             string key=@"HKEY_CURRENT_USER\"+Build.Key;
             Require((string)Registry.GetValue(key,"UninstallString","")=="\""+un+"\"","registered uninstaller");
             Require((string)Registry.GetValue(key,"DisplayVersion","")==Build.Version,"registered version");
+            Require((string)Registry.GetValue(key,"DisplayName","")=="速览","registered display name");
             Console.WriteLine("New version verified on disk");
             string extra=Path.Combine(dir,"keep.txt");
             File.WriteAllText(extra,"keep");
@@ -102,8 +105,12 @@ internal static class Check
                 ExpectError(()=>Setup.Deploy(dir,true,true,(n,t)=>{}),"blocked replacement rolls back");
             }
             Require(File.Exists(app) && File.Exists(un),"previous files retained");
+            string oldDesktop=Path.Combine(dir,"旧桌面.lnk"), oldMenu=Path.Combine(dir,"旧菜单.lnk");
+            File.Move(desktop,oldDesktop);
+            File.Move(menu,oldMenu);
             Setup.Deploy(Setup.Validate(dir,dir),false,true,(n,t)=>{});
             Require(!File.Exists(desktop) && Target(menu)==app,"upgrade with one shortcut");
+            Require(!File.Exists(oldDesktop) && !File.Exists(oldMenu),"migrate owned legacy links");
             Require(File.ReadAllText(extra)=="keep","preserve unrelated content");
             Setup.Deploy(dir,true,true,(n,t)=>{});
             Require(Target(desktop)==app,"repair installation");
@@ -111,6 +118,9 @@ internal static class Check
             dynamic changed=shell.CreateShortcut(desktop);
             changed.TargetPath=extra;
             changed.Save();
+            File.Copy(desktop,oldDesktop);
+            Setup.Deploy(dir,true,true,(n,t)=>{});
+            Require(Target(desktop)==extra && Target(oldDesktop)==extra,"protect unrelated shortcuts on upgrade");
             using(var process=Process.Start(new ProcessStartInfo(un,"/S") { UseShellExecute=false,WorkingDirectory=root,CreateNoWindow=true }))
             {
                 if (!process.WaitForExit(30000)) throw new TimeoutException("Uninstaller did not exit");
@@ -120,6 +130,7 @@ internal static class Check
             Require(!File.Exists(app) && !File.Exists(un) && !File.Exists(menu),"remove app and owned links");
             Require(Registry.CurrentUser.OpenSubKey(Build.Key)==null,"remove install record");
             Require(Target(desktop)==extra && File.ReadAllText(extra)=="keep","preserve changed link and unrelated data");
+            Require(Target(oldDesktop)==extra,"preserve unrelated legacy link");
             ui.View.Close();
             second.View.Close();
             Console.WriteLine("Installer verified in "+root);

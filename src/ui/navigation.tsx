@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { motion } from 'motion/react'
+import { productName, productSubtitle } from '../../package.json'
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -99,7 +100,8 @@ export function Sidebar({ compact, collapse }: { compact: boolean; collapse: () 
           <>
             <img alt="" src="logo.png" />
             <span className="brand-word">
-              巡星<b>Starwatch</b>
+              {productName}
+              <b>{productSubtitle}</b>
             </span>
             <IconBtn label="收起侧栏" onClick={collapse}>
               <PanelLeftClose size={16} />

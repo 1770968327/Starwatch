@@ -5,12 +5,14 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { file, ensureRegular, root } from './git-local.mjs'
+import { file, ensureRegular, root, read } from './git-local.mjs'
 import { hashFile, verifyApp, version } from './versions.mjs'
 
 const qa = process.argv.includes('--test')
 const id = randomBytes(10).toString('hex')
 const tag = version()
+const { productSubtitle } = JSON.parse(read('package.json'))
+assert.match(productSubtitle, /^[A-Z]{2,16}$/)
 assert.match(tag, /^v\d+\.\d+\.\d+$/)
 const release = file('release')
 const { exe, hash } = await verifyApp(tag, release)
@@ -53,13 +55,14 @@ fs.writeFileSync(
   generated,
   [
     'using System.Reflection;',
-    '[assembly:AssemblyTitle("巡星 Starwatch 安装程序")]',
-    '[assembly:AssemblyProduct("巡星 Starwatch")]',
+    '[assembly:AssemblyTitle("速览安装程序")]',
+    '[assembly:AssemblyProduct("速览")]',
     '[assembly:AssemblyCompany("Starwatch")]',
     '[assembly:AssemblyVersion("' + v + '.0")]',
     '[assembly:AssemblyFileVersion("' + v + '.0")]',
     '[assembly:AssemblyInformationalVersion("' + v + '")]',
     'internal static class Build {',
+    'internal const string Subtitle = "' + productSubtitle + '";',
     'internal const string Key = @"' + key + '";',
     'internal const string Version = "' + v + '";',
     'internal const long AppBytes = ' + bytes + ';',

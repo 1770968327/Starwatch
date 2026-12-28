@@ -60,7 +60,7 @@ function boot(version: string, selfCheck: boolean) {
         scope,
         message: reason + '，仍要继续吗？',
         detail:
-          '巡星 Starwatch 今日已调用 ' +
+          '速览今日已调用 ' +
           totals.calls +
           ' 次，已知 ' +
           tokenCount(totals).toLocaleString('zh-CN') +
@@ -157,7 +157,7 @@ function boot(version: string, selfCheck: boolean) {
       const items = cluster(store.entries().filter((s) => s.savedAt)).sort((a, b) => b.savedAt - a.savedAt)
       if (!items.length) throw Error('暂无收藏')
       md =
-        '# 巡星 Starwatch · 我的收藏\n\n' +
+        '# 速览 · 我的收藏\n\n' +
         items
           .map(
             (s) => '## ' + titleOf(s) + '\n\n' + s.sourceName + ' · ' + dateKey(s.published) + '\n\n' + s.url
@@ -184,7 +184,7 @@ function boot(version: string, selfCheck: boolean) {
       md = '# ' + brief.headline + '\n\n' + brief.text
     }
     const name =
-      '巡星-' +
+      '速览-' +
       (type === 'saved' ? '收藏' : type === 'morning' ? '早报' : '周报') +
       '-' +
       dateKey(now) +

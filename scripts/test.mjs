@@ -560,7 +560,7 @@ test('mock outbound formats and acknowledgements (no network requests)', async (
   const docs = JSON.parse(got[0].body)
   assert.equal(docs.msgtype, 'markdown')
   assert.ok(docs.markdown.content.includes(sample.url))
-  assert.equal(new URLSearchParams(got[1].body).get('title'), '巡星 Starwatch · 通道测试')
+  assert.equal(new URLSearchParams(got[1].body).get('title'), '速览 · 通道测试')
   const huge = Array.from({ length: 10 }, (_, i) => ({
     ...sample,
     title: '原标题'.repeat(70),
@@ -1945,6 +1945,156 @@ test('official X posts lead dispatch even at the ordinary cap, respect quiet hou
   assert.ok(people.some((s) => s.id === withQuota[0].msg.storyId))
   db.close()
 })
+const personalX = {
+  id: 'x-_qa_author',
+  name: '@_qa_author',
+  group: 'twitter',
+  lang: 'en',
+  url: 'https://x.com/_qa_author',
+  enabled: true
+}
+const personalPost = (n, at, text = 'Developer tooling release') =>
+  `<article><a href="/_qa_author/status/213432323232323239${n}"><time datetime="${new Date(at).toISOString()}"></time></a><div data-testid="tweetText">${text}</div></article>`
+const personalHooks = {
+  event() {},
+  version: 'test',
+  fetch: async () => post(personalPost(0, Date.now() - HOUR)),
+  send: async () => assert.fail('Changing priority must not send notifications'),
+  convert: async () => null
+}
+
+test('personal X priority survives reopening, is local to the profile and can be removed', async () => {
+  const dir = fs.mkdtempSync(path.resolve('.cache/x-priority-'))
+  const file = path.join(dir, 'profile.sqlite')
+  let db = new NewsStore(file, vault)
+  const { id } = personalX
+  const account = () => db.sources().find((s) => s.id === id)
+  try {
+    const svc = new NewsService(db, personalHooks)
+    await svc.source('add', { group: 'twitter', url: '@_QA_Author' })
+    const baseline = account().followedSince
+    assert.ok(baseline)
+    assert.ok(!account().xPriority)
+    await assert.rejects(svc.source('priority', { id, xPriority: 'false' }))
+    await assert.rejects(svc.source('priority', { id: 'x-openaidevs', xPriority: false }))
+    await assert.rejects(svc.source('priority', { id: 'gemini', xPriority: true }))
+    assert.ok(!account().xPriority)
+    await svc.source('priority', { id, xPriority: true })
+    assert.equal(svc.snapshot().sources.find((s) => s.id === id).xPriority, true)
+    assert.deepEqual(db.get('recent', []), [])
+    assert.deepEqual(db.logs(), [])
+    svc.stop()
+    db.close()
+    db = new NewsStore(file, vault)
+    assert.equal(account().xPriority, true)
+    assert.equal(account().followedSince, baseline)
+    assert.equal(account().enabled, true)
+    assert.equal(db.sources().filter((s) => s.id === id).length, 1)
+    const other = store()
+    assert.ok(!other.sources().some((s) => s.id === id))
+    other.close()
+    const restored = new NewsService(db, personalHooks)
+    await restored.source('priority', { id, xPriority: false })
+    assert.ok(!account().xPriority)
+    assert.equal(account().followedSince, baseline)
+    assert.equal(account().enabled, true)
+    restored.stop()
+  } finally {
+    db.close()
+    fs.unlinkSync(file)
+    fs.rmdirSync(dir)
+  }
+})
+
+test('personal X priority bypasses only the ordinary cap, never the notification safeguards or identity checks', async () => {
+  const db = store()
+  const source = { ...personalX, xPriority: true }
+  db.setSource(source)
+  const [item] = twitterPosts(personalPost(1, ts - 12 * HOUR), source, ts)
+  const ordinary = socialPost('AnatoliKopadze', 83, 'Another developer tooling release')
+  const prefs = { ...defaults, morning: false, weekly: false, maxAlerts: 1 }
+  const messages = []
+  const capture = async (channel, msg) => {
+    messages.push({ channel, msg })
+    return 'mock'
+  }
+  const run = async (items, changes = {}) => {
+    db.set('prefs', { ...prefs, ...changes })
+    return new Notifier(db, capture).run(ts, cluster(items), official)
+  }
+  db.set('journal', { 'desktop|breaking|spent': { stamp: ts - 1, ok: true, attempts: 1 } })
+  db.set('recent', [item.event, ordinary.event])
+  await run([ordinary])
+  await run([item], { quiet: true, quietFrom: '10:00', quietTo: '12:00' })
+  await run([item], { breaking: false })
+  await run([item], { blocked: ['developer tooling'] })
+  await run([{ ...item, readAt: ts }])
+  await run([{ ...item, published: ts - DAY }])
+  assert.deepEqual(messages, [])
+  await run([item, ordinary])
+  await run([item, ordinary])
+  assert.equal(messages.length, 1)
+  assert.equal(messages[0].channel, 'desktop')
+  assert.equal(messages[0].msg.storyId, item.id)
+  assert.doesNotMatch(messages[0].msg.title, /官方/)
+  assert.ok(!officialX(item.source) && !officialProduct(item))
+  assert.ok(!item.reasons.some((reason) => reason.includes('官方 X')))
+  assert.equal(db.logs()[0].priority, true)
+  assert.equal(db.get('journal', {})['desktop|breaking|' + hash(item.event)].priority, true)
+  const svc = new NewsService(db, personalHooks)
+  await svc.source('priority', { id: source.id, xPriority: false })
+  // An already parsed post cannot retain privileged delivery after the setting changes.
+  const [next] = twitterPosts(personalPost(2, ts - 60000), source, ts)
+  db.set('recent', [next.event])
+  await run([next])
+  assert.equal(messages.length, 1)
+  await run([next], { maxAlerts: 2 })
+  assert.equal(messages.length, 2)
+  assert.ok(!db.logs().find((log) => log.storyId === next.id).priority)
+  svc.stop()
+  db.close()
+})
+
+test('personal X priority keeps delayed new posts and important replies eligible after a silent initial sync', async () => {
+  const db = store()
+  const now = Date.now()
+  db.set('prefs', { ...defaults, quiet: false, interval: 0, morning: false, weekly: false, preference: 'zh' })
+  db.set('sources', [
+    ...db.sources().map((s) => ({ ...s, enabled: false })),
+    { ...personalX, xPriority: true, followedSince: now - DAY }
+  ])
+  let timeline = personalPost(3, now - 20 * HOUR)
+  const calls = []
+  const svc = new NewsService(db, {
+    ...personalHooks,
+    fetch: async (url) => post(url.includes('/status/') ? '' : timeline),
+    send: async (_, msg) => {
+      calls.push(msg.items[0])
+      return 'mock'
+    }
+  })
+  const sync = async () => {
+    await svc.refresh()
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  await sync()
+  assert.deepEqual(db.get('recent', []), [])
+  assert.deepEqual(calls, [])
+  timeline += personalPost(4, now - 12 * HOUR)
+  await sync()
+  timeline += personalPost(5, now - 8 * HOUR, '@qa_reader The API limit has doubled for all subscriptions.')
+  await sync()
+  await sync()
+  assert.deepEqual(
+    calls.map((s) => s.event),
+    ['x:2134323232323232394', 'x:2134323232323232395']
+  )
+  assert.ok(calls[1].xReply)
+  assert.ok(db.logs().every((log) => log.ok && log.priority))
+  svc.stop()
+  db.close()
+})
+
 test('the same release never makes a second alert or the morning brief when X and media arrive in either order', async () => {
   const x = {
     ...socialPost('GeminiApp', 63, 'Introducing a better reading mode for Gemini'),

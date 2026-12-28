@@ -21,7 +21,7 @@ import {
   codexPaused,
   cloudPaused
 } from '../shared/model'
-import { officialX } from '../shared/official'
+import { officialX, priorityXIds } from '../shared/official'
 import { linkOfficialUpdates } from '../shared/overview'
 import { fetchArticle } from './article'
 import { parseFeed, hash, clean } from './parse'
@@ -180,7 +180,7 @@ export class NewsService {
     if (!doc) throw Error('此报道已不在本地，请刷新')
     return doc
   }
-  async source(action: 'add' | 'toggle' | 'remove', input: Partial<Source>) {
+  async source(action: 'add' | 'toggle' | 'remove' | 'priority', input: Partial<Source>) {
     if (this.pending) throw Error('正在同步来源，请在同步完成后再修改')
     const sources = this.store.sources()
     if (action === 'add') {
@@ -228,6 +228,16 @@ export class NewsService {
         this.store.ingest(articles)
         if (articles.length) this.store.set('lastSync', Date.now())
       })
+    } else if (action === 'priority') {
+      const source = sources.find((s) => s.id === input.id)
+      if (
+        !source ||
+        source.group !== 'twitter' ||
+        officialX(source.id) ||
+        typeof input.xPriority !== 'boolean'
+      )
+        throw Error('请选择可调整提醒优先级的 X 账号')
+      this.store.setSource({ ...source, xPriority: input.xPriority })
     } else if (action === 'toggle' || action === 'remove') {
       const source = sources.find((s) => s.id === input.id)
       if (!source) throw Error('来源不存在')
@@ -402,8 +412,9 @@ export class NewsService {
     if (updated > 0 || extra) {
       this.store.set('lastSync', Date.now())
       const recent = this.store.get<string[]>('recent', [])
+      const priorities = priorityXIds(accounts)
       const events = added
-        .filter((s) => alertStamp(s) >= now - (officialX(s.source) ? DAY : 4 * HOUR))
+        .filter((s) => alertStamp(s) >= now - (priorities.has(s.source) ? DAY : 4 * HOUR))
         .map((s) => s.event)
       this.store.set('recent', Array.from(new Set([...recent, ...events])).slice(-400))
     }

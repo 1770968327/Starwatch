@@ -4,7 +4,7 @@ ManifestDPIAware true
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "Win\COM.nsh"
-Name "巡星 Starwatch"
+Name "速览"
 OutFile "${OUT}\Core.exe"
 Icon "${ICON}"
 UninstallIcon "${ICON}"
@@ -15,8 +15,8 @@ AutoCloseWindow true
 UninstPage instfiles
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey "ProductName" "巡星 Starwatch"
-VIAddVersionKey "FileDescription" "巡星 Starwatch 安装服务"
+VIAddVersionKey "ProductName" "速览"
+VIAddVersionKey "FileDescription" "速览安装服务"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Starwatch"
 !define APP "Starwatch.exe"
@@ -25,10 +25,14 @@ VIAddVersionKey "LegalCopyright" "Starwatch"
   !define KEY "Software\Starwatch-Installer-QA-${QAID}"
   !define DESK "$INSTDIR\桌面.lnk"
   !define MENU "$INSTDIR\菜单.lnk"
+  !define OLD_DESK "$INSTDIR\旧桌面.lnk"
+  !define OLD_MENU "$INSTDIR\旧菜单.lnk"
 !else
   !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Starwatch"
-  !define DESK "$DESKTOP\巡星 Starwatch.lnk"
-  !define MENU "$SMPROGRAMS\巡星 Starwatch.lnk"
+  !define DESK "$DESKTOP\速览.lnk"
+  !define MENU "$SMPROGRAMS\速览.lnk"
+  !define OLD_DESK "$DESKTOP\巡星 Starwatch.lnk"
+  !define OLD_MENU "$SMPROGRAMS\巡星 Starwatch.lnk"
 !endif
 
 ; Preserve any existing link that belongs to a different program or portable copy.
@@ -56,15 +60,24 @@ VIAddVersionKey "LegalCopyright" "Starwatch"
     ${EndIf}
   ${EndIf}
 !macroend
-!macro SetLink Link Flag
+!macro SetLink Link OldLink Flag
   ClearErrors
   ${GetOptions} $R9 "${Flag}" $R8
   ${If} ${Errors}
     ${IfNot} ${FileExists} "${Link}"
       CreateShortcut "${Link}" "$INSTDIR\${APP}" "" "$INSTDIR\${APP}" 0
     ${EndIf}
+    ${If} ${FileExists} "${OldLink}"
+      !insertmacro LinkTarget "${Link}"
+      ${If} $3 == "$INSTDIR\${APP}"
+        !insertmacro RemoveLink "${OldLink}"
+      ${EndIf}
+    ${EndIf}
   ${Else}
     !insertmacro RemoveLink "${Link}"
+    ${IfNot} ${FileExists} "${Link}"
+      !insertmacro RemoveLink "${OldLink}"
+    ${EndIf}
   ${EndIf}
 !macroend
 
@@ -103,7 +116,7 @@ prepare:
   Rename "$INSTDIR\.sw-un.new" "$INSTDIR\${UN}"
   IfErrors undoApp
   ClearErrors
-  WriteRegStr HKCU "${KEY}" "DisplayName" "巡星 Starwatch"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "速览"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\${APP}"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\${UN}"'
@@ -115,8 +128,8 @@ prepare:
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   IfErrors undoBoth
   ${GetParameters} $R9
-  !insertmacro SetLink "${DESK}" "/NODESKTOP"
-  !insertmacro SetLink "${MENU}" "/NOMENU"
+  !insertmacro SetLink "${DESK}" "${OLD_DESK}" "/NODESKTOP"
+  !insertmacro SetLink "${MENU}" "${OLD_MENU}" "/NOMENU"
   Delete "$INSTDIR\.sw-app.old"
   Delete "$INSTDIR\.sw-un.old"
   SetErrorLevel 0
@@ -147,7 +160,7 @@ Function un.onInit
   SetErrorLevel 11
   Abort
   IfSilent accepted
-  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "卸载巡星 Starwatch？$\r$\n$\r$\n将移除应用和快捷方式。订阅、收藏、阅读历史和设置会保留在本机。" IDYES accepted
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "卸载速览？$\r$\n$\r$\n将移除应用和快捷方式。订阅、收藏、阅读历史和设置会保留在本机。" IDYES accepted
   Abort
 accepted:
 FunctionEnd
@@ -160,6 +173,8 @@ Section "Uninstall"
 links:
   !insertmacro RemoveLink "${DESK}"
   !insertmacro RemoveLink "${MENU}"
+  !insertmacro RemoveLink "${OLD_DESK}"
+  !insertmacro RemoveLink "${OLD_MENU}"
   !ifndef QAID
     ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "TideAiNews"
     StrCmp $0 '"$INSTDIR\${APP}" --tray' 0 +2
@@ -175,7 +190,7 @@ links:
   SetErrorLevel 0
   Quit
 locked:
-  MessageBox MB_ICONEXCLAMATION "请按 Ctrl + Q 完全退出巡星后再卸载。" /SD IDOK
+  MessageBox MB_ICONEXCLAMATION "请按 Ctrl + Q 完全退出速览后再卸载。" /SD IDOK
   SetErrorLevel 12
   Abort
 SectionEnd

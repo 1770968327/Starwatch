@@ -70,11 +70,12 @@ export function startReader() {
       })
       toc.replaceChildren(...links)
       $('#top').href = '#' + page.id
-      document.title = '巡星 Starwatch · ' + page.dataset.title + '手册'
+      document.title = '速览 · ' + page.dataset.title + '手册'
       current = page
       last = null
     }
     if (target.id === 'home-preview') for (const d of page.querySelectorAll('details')) d.open = true
+    if (target.id === 'home-license') target.open = true
     if (target === page || !page.contains(target)) window.scrollTo(0, 0)
     else target.scrollIntoView({ block: 'start' })
     highlight()

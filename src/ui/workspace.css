@@ -76,10 +76,9 @@ time {
 .brand b {
   font-size: 10px;
   line-height: 1;
-  text-transform: uppercase;
-  font-weight: 640;
+  font-weight: 720;
   color: var(--sub);
-  letter-spacing: 1.4px;
+  letter-spacing: 2px;
 }
 .brand .icon-btn {
   margin-left: auto;

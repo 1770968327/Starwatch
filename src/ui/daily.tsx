@@ -139,7 +139,7 @@ export function Daily({
     <>
       <section className="paper-cover">
         <div className="paper-folio">
-          <b>巡星 AI 早报</b> <span>NO. {issueNumber(paper.at)}</span>
+          <b>速览 AI 早报</b> <span>NO. {issueNumber(paper.at)}</span>
         </div>
         <h2>{paper.focus[0]?.title || '今日早报'}</h2>
         <div className="paper-date">
@@ -286,7 +286,7 @@ export function Daily({
         </div>
       )}
       <small className="paper-note">
-        启用后，巡星在运行时按早报时间每天整理一次。所选 Codex
+        启用后，速览在运行时按早报时间每天整理一次。所选 Codex
         模型会收到候选标题、来源、原文摘录和回复上文，计入用量。手动重新整理会额外调用一次。
       </small>
     </>

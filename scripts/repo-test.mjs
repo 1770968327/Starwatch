@@ -6,6 +6,20 @@ import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { file, hooks } from './git-local.mjs'
+import { portable } from './versions.mjs'
+
+test('便携版按发行版本识别新旧应用名和校验文件', () => {
+  for (const [v, base] of [
+    ['v1.6.0', '知潮AI'],
+    ['v2.0.0', '巡星Starwatch'],
+    ['v3.3.4', '巡星Starwatch'],
+    ['v3.3.5', '速览'],
+    ['v3.10.0', '速览'],
+    ['v4.0.0', '速览']
+  ]) {
+    assert.deepEqual(portable(v), { appName: base + '.exe', checksum: base + '.sha256' })
+  }
+})
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'tide-versions-'))
 const src = path.join(temp, '项目 甲'),

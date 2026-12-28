@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, useRef, type CSSProperties } from 'react'
 import { Minus, Plus, RotateCcw, Type, FolderSearch, LoaderCircle } from 'lucide-react'
+import { productSubtitle } from '../../package.json'
 import { fontDefaults, fontSizes, validFamily, type Typography, type SizeKey } from '../shared/typography'
 import { useDesk } from './common'
 import { Button, Select, Popover } from './controls'
@@ -88,13 +89,11 @@ function candidates(names: string[]): Lists {
       continue
     const family = JSON.stringify(name) + ','
     if (
-      metrics(family + '"LXGW 975 Yuan SC"', '巡星阅读') ===
-      metrics(family + '"Microsoft YaHei",serif', '巡星阅读')
+      metrics(family + '"LXGW 975 Yuan SC"', '速览阅读') ===
+      metrics(family + '"Microsoft YaHei",serif', '速览阅读')
     ) {
       result.chineseFont.push(name)
-    } else if (
-      metrics(family + 'serif', 'Starwatch 975') === metrics(family + 'monospace', 'Starwatch 975')
-    ) {
+    } else if (metrics(family + 'serif', 'AaBb 975') === metrics(family + 'monospace', 'AaBb 975')) {
       result.latinFont.push(name)
     }
   }
@@ -195,7 +194,7 @@ export function TypographySettings() {
   useLayoutEffect(() => {
     let live = true
     void document.fonts
-      .load('400 14px "LXGW 975 Yuan SC"', '巡星阅读')
+      .load('400 14px "LXGW 975 Yuan SC"', '速览阅读')
       .catch(() => {})
       .then(() => {
         if (live) setCommon(candidates([...presets.chineseFont, ...presets.latinFont]))
@@ -299,7 +298,7 @@ export function TypographySettings() {
           <div className="preview-caption">实时预览</div>
           <div className="preview-copy">
             <div className="preview-interface">
-              今日速览 <span>·</span> Starwatch
+              今日速览 <span>·</span> {productSubtitle}
             </div>
             <h3>用 Codex 构建你的第一个 AI 应用</h3>
             <p>

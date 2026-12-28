@@ -31,6 +31,7 @@ try {
   )
   await page.goto(target)
   await page.waitForSelector('#toc a')
+  assert.ok((await page.title()).startsWith('速览'))
   assert.equal(await page.locator('#toc a').count(), 8)
   assert.equal(await page.locator('article:visible').count(), 1)
   assert.equal(
@@ -91,6 +92,8 @@ try {
     )
   )
   assert.equal(await page.locator('#home img').count(), 6)
+  await page.locator('#home a[href="#home-license"]').first().click()
+  await page.locator('#home-license[open] pre').waitFor()
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.locator('.brand').click()
   await page.waitForFunction(() => location.hash === '#guide')

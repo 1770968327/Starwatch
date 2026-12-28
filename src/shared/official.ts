@@ -34,9 +34,23 @@ export const follows: Follow[] = [
   { handle: 'runwayml', name: 'Runway', role: 'company' },
   { handle: 'midjourney', name: 'Midjourney', role: 'company' }
 ]
-export const xIndex = new Map(follows.map((a) => ['x-' + a.handle.toLowerCase(), a]))
+// Recognized public profiles can be subscribed locally without changing the default subscriptions.
+export const optionalProfiles: Follow[] = [
+  { handle: '_mohansolo', name: 'Varun Mohan', role: 'person' },
+  { handle: 'kevinhou22', name: 'Kevin Hou', role: 'person' },
+  { handle: 'RohanPhadte', name: 'Rohan Phadte', role: 'person' },
+  { handle: 'embirico', name: 'Alexander Embiricos', role: 'person' },
+  { handle: 'mntruell', name: 'Michael Truell', role: 'person' },
+  { handle: 'lydiahallie', name: 'Lydia Hallie', role: 'person' }
+]
+export const xIndex = new Map(
+  [...follows, ...optionalProfiles].map((a) => ['x-' + a.handle.toLowerCase(), a])
+)
 export const officialX = (id: string) => xIndex.get(id)?.product
-// Only the original four product accounts bypass the ordinary notification limit.
+export const priorityX = (s: Source) => s.group === 'twitter' && (!!officialX(s.id) || s.xPriority === true)
+export const priorityXIds = (sources: Source[]) =>
+  new Set(sources.filter((s) => s.enabled && priorityX(s)).map((s) => s.id))
+// Personal alert preferences never grant product or company status.
 export const isCompanyX = (id: string) => !!officialX(id) || xIndex.get(id)?.role === 'company'
 export const isExpertX = (id: string) => xIndex.get(id)?.role === 'person'
 export const xDefaults: Source[] = follows.map((a) => ({

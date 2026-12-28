@@ -517,7 +517,7 @@ function Root() {
           </div>
         ) : !data.version ? (
           <div className="boot">
-            <img width="52" src="logo.png" alt="巡星 Starwatch" />
+            <img width="52" src="logo.png" alt="速览" />
             <LoaderCircle className="spin" size={18} />
           </div>
         ) : (

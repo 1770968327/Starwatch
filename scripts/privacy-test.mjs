@@ -115,6 +115,7 @@ test('Windows Git 版本保护，在临时仓库中离线验证', async (t) => {
       '知潮AI.exe',
       '本地版本/源码/test.bundle',
       '本地版本/当前/巡星Starwatch.exe',
+      '本地版本/当前/速览.exe',
       '本地版本/导出/source.zip',
       '本地资料/验收/验收记录.md',
       'docs/版本管理教程.html',

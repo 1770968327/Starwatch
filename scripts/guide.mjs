@@ -17,7 +17,8 @@ const documents = [
   ['art', '封面素材', 'assets/生成记录.md']
 ]
 const localDocs = new Map(documents.map(([name, , src]) => [src, name]))
-const version = JSON.parse(read('package.json')).version
+localDocs.set('LICENSE', 'home-license')
+const { version, productName, productSubtitle } = JSON.parse(read('package.json'))
 const approved = JSON.parse(read('docs/reviewed-images.json'))
 const escapeHTML = (value) =>
   String(value)
@@ -67,7 +68,7 @@ const imageInfo = graphic('assets/starwatch.png')
 function usageMarkdown(raw) {
   const lines = raw.trim().split(/\r?\n/).filter(Boolean)
   return [
-    '# 巡星 Starwatch 使用说明',
+    `# ${productName} ${productSubtitle} 使用说明`,
     lines[1],
     ...lines.slice(2).map((line) => (line.startsWith('· ') ? '- ' + line.slice(2) : '## ' + line))
   ].join('\n')
@@ -153,6 +154,14 @@ function render([id, title, src]) {
     else out.push('<p>' + fmt(l) + '</p>')
   }
   if (n) out.push('</section>')
+  if (id === 'home') {
+    ensureRegular(root, file('LICENSE'))
+    out.push(
+      '<details id="home-license"><summary>GNU GPL 第三版许可全文</summary><pre>' +
+        escapeHTML(read('LICENSE')) +
+        '</pre></details>'
+    )
+  }
   out.push('</article>')
   return out.join('\n')
 }
@@ -168,14 +177,16 @@ const layout = [
   "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; script-src 'sha256-" +
     sha(code, 'base64') +
     '\'">',
-  '<title>巡星 Starwatch · 版本管理教程</title><link rel="icon" href="' +
+  '<title>速览 · 版本管理教程</title><link rel="icon" href="' +
     imageInfo +
     '"><style>' +
     styles +
     '</style></head><body>',
   '<a class="skip" href="#content">跳到正文</a><header><div class="head"><a href="#guide" class="brand"><img alt="" src="' +
     imageInfo +
-    '">巡星 Starwatch <span>本地手册</span></a>',
+    '">' +
+    escapeHTML(productName + ' ' + productSubtitle) +
+    ' <span>本地手册</span></a>',
   '<nav aria-label="手册" id="tabs">' +
     navigation +
     '</nav><div class="actions"><button type="button" id="find">搜索 <kbd>Ctrl K</kbd></button><button type="button" id="print">打印</button></div></div></header>',
@@ -188,7 +199,7 @@ const dest = file('docs', '版本管理教程.html')
 if (fs.existsSync(dest)) {
   ensureRegular(root, dest)
   if (
-    !['知潮 AI', '巡星 Starwatch'].some((name) =>
+    !['知潮 AI', '巡星 Starwatch', '速览'].some((name) =>
       fs.readFileSync(dest, 'utf8').includes(name + ' · 版本管理教程</title>')
     )
   )

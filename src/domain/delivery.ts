@@ -1,6 +1,6 @@
 import { randomUUID } from '../rules/crypto'
 import { dailyFocusLimit, paperFrom, type DailyIssue } from '../shared/daily'
-import { officialX, isCompanyX, isExpertX } from '../shared/official'
+import { officialX, isCompanyX, isExpertX, priorityXIds } from '../shared/official'
 import {
   CHANNELS,
   DAY,
@@ -28,6 +28,7 @@ import { hash, clean } from './parse'
 
 export type Notice = {
   type: EventType
+  priority?: boolean
   title: string
   detail: string
   items: Story[]
@@ -46,7 +47,7 @@ export function storyNotice(item: Story, type: 'breaking' | 'manual'): Notice {
             item.sourceName +
             (item.xReply ? ' 回复 · ' : ' 发布新帖 · ')
           : '重要快讯 · '
-        : '巡星 Starwatch · ') + titleOf(item),
+        : '速览 · ') + titleOf(item),
     detail: teaser(summaryOf(item), 135) || item.sourceName,
     items: [item],
     storyId: item.id
@@ -64,7 +65,7 @@ export function briefNotice(
     const paper = paperFrom(issue, items, now, prefs, new Set())
     const ordered = [...new Set([...paper.focus, ...paper.cards])]
     top = ordered.map((c) => ({ ...c.story, translated: c.title, synopsis: c.body }))
-    if (top.length) headline = '巡星 AI 早报 · ' + titleOf(top[0])
+    if (top.length) headline = '速览 AI 早报 · ' + titleOf(top[0])
   }
   return {
     type,
@@ -103,7 +104,8 @@ export function plan(
   recent: Set<string>,
   journal: Journal,
   official: Set<string>,
-  issue?: DailyIssue | null
+  issue?: DailyIssue | null,
+  priorityAccounts: ReadonlySet<string> = new Set()
 ) {
   if (quietAt(p, now)) return []
   const day = dateKey(now),
@@ -114,11 +116,12 @@ export function plan(
   }
   const priority = (['wecom', 'server', 'desktop'] as const).find((c) => p.channels[c])
   const followed = (s: Story) => s.source.startsWith('x-')
+  const highPriority = (s: Story) => !!officialX(s.source) || priorityAccounts.has(s.source)
   const urgent = p.breaking
     ? items
         .filter(
           (s) =>
-            !!officialX(s.source) &&
+            highPriority(s) &&
             recent.has(s.event) &&
             !s.readAt &&
             !matches(s, p.blocked) &&
@@ -132,7 +135,7 @@ export function plan(
   const breaking = items
     .filter(
       (s) =>
-        !officialX(s.source) &&
+        !highPriority(s) &&
         !reserved.has(s.event) &&
         recent.has(s.event) &&
         alertStamp(s) > now - 4 * HOUR &&
@@ -160,7 +163,7 @@ export function plan(
     )
   for (const channel of CHANNELS) {
     if (!p.channels[channel] || (p.singleAlert && channel !== priority)) continue
-    // Reserve official X originals before planning any digest, even if the ordinary
+    // Reserve priority X posts before planning any digest, even if the ordinary
     // quota is spent. Drain one per channel per tick to avoid a burst after quiet hours.
     const channels = p.singleAlert ? CHANNELS : [channel]
     const announced = (event: string) =>
@@ -171,7 +174,7 @@ export function plan(
     for (const story of urgent) {
       const key = [channel, 'breaking', hash(story.event)].join('|')
       if (!ready(key) || announced(story.event) || (story.coverage && announced(story.coverage))) continue
-      all.push({ key, channel, msg: storyNotice(story, 'breaking'), at: now })
+      all.push({ key, channel, msg: { ...storyNotice(story, 'breaking'), priority: true }, at: now })
       queued = true
       break
     }
@@ -348,7 +351,7 @@ export class Notifier {
       title: msg.title,
       time: Date.now(),
       storyId: msg.storyId,
-      ...(msg.type === 'breaking' && officialX(msg.items[0]?.source) ? { priority: true } : {}),
+      ...(msg.type === 'breaking' && msg.priority ? { priority: true } : {}),
       archive
     }
     try {
@@ -369,10 +372,19 @@ export class Notifier {
       const recent = new Set(this.store.get<string[]>('recent', []))
       const history = this.store.get<Journal>('journal', {})
       for (const [k, v] of Object.entries(history)) if (now - v.stamp > 8 * DAY) delete history[k]
-      const tasks = plan(now, p, stories, recent, history, official, issue)
+      const tasks = plan(
+        now,
+        p,
+        stories,
+        recent,
+        history,
+        official,
+        issue,
+        priorityXIds(this.store.sources())
+      )
       for (const { key, msg, channel } of tasks) {
         if (!this.store.prefs().channels[channel]) continue
-        const priority = msg.type === 'breaking' && !!officialX(msg.items[0]?.source)
+        const priority = msg.type === 'breaking' && msg.priority === true
         const row = {
           stamp: now,
           ok: false,
@@ -404,7 +416,7 @@ export class Notifier {
 export function testNotice(): Notice {
   return {
     type: 'test',
-    title: '巡星 Starwatch · ' + eventNames.test,
+    title: '速览 · ' + eventNames.test,
     detail: '这是一条测试通知。收到此消息表示通道可以使用。',
     items: []
   }

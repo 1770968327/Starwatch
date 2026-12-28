@@ -9,8 +9,12 @@ const privateFolder = '本地版本'
 const currentFolder = '当前'
 export const currentDir = file(privateFolder, currentFolder)
 export const ensureCurrentDir = () => localFolder(currentFolder)
-function portable(v) {
-  const base = /^v[01]\./.test(v) ? '知潮AI' : '巡星Starwatch'
+export function portable(v) {
+  if (!versionPattern.test(v)) throw Error('版本号格式有误。')
+  // Archived releases keep their original filenames and checksum manifests.
+  const [major, minor, patch] = v.slice(1).split('.').map(Number)
+  const legacy = major === 2 || (major === 3 && (minor < 3 || (minor === 3 && patch < 5)))
+  const base = major < 2 ? '知潮AI' : legacy ? '巡星Starwatch' : '速览'
   return { appName: base + '.exe', checksum: base + '.sha256' }
 }
 export const version = () => 'v' + JSON.parse(read('package.json')).version
@@ -38,9 +42,7 @@ function manifest(dir, v) {
   const { appName, checksum } = portable(v)
   const name = path.join(dir, checksum)
   ensureRegular(root, name)
-  const match = /^([a-f0-9]{64})[ \t]+\*?((?:知潮AI|巡星Starwatch)\.exe)$/i.exec(
-    fs.readFileSync(name, 'utf8').trim()
-  )
+  const match = /^([a-f0-9]{64})[ \t]+\*?([^/\\\r\n]+\.exe)$/i.exec(fs.readFileSync(name, 'utf8').trim())
   if (!match || match[2] !== appName) throw Error('EXE 校验文件内容无效。')
   return match[1].toLowerCase()
 }

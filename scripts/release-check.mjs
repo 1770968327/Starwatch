@@ -1,12 +1,13 @@
 // Read-only check for both pairs of files intended for GitHub Releases.
 import fs from 'node:fs'
 import { file, git } from './git-local.mjs'
-import { verifyApp, verifySetup, setupFiles, version } from './versions.mjs'
+import { verifyApp, verifySetup, setupFiles, version, portable } from './versions.mjs'
 
 try {
   const tag = version()
   const dir = file('release')
-  const assets = ['巡星Starwatch.exe', '巡星Starwatch.sha256', ...setupFiles]
+  const { appName, checksum } = portable(tag)
+  const assets = [appName, checksum, ...setupFiles]
   const files = fs.readdirSync(dir)
   if (files.length !== assets.length || !assets.every((name) => files.includes(name)))
     throw Error('请检查 release 目录，预期只包含 ' + assets.join(' 和 ') + '。')

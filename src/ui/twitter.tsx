@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Input, Modal, Select, Switch } from './controls'
 import { ArrowUpRight, AtSign, RefreshCw, UserPlus, Zap } from 'lucide-react'
-import { officialX, xIndex, isExpertX, isCompanyX } from '../shared/official'
+import { officialX, xIndex, isExpertX, isCompanyX, priorityX } from '../shared/official'
 import { ago, dateKey, matches, type Source } from '../shared/model'
 import { SourceIcon, useDesk } from './common'
 
@@ -15,7 +15,7 @@ export function AddTwitter() {
     setBusy(true)
     const ok = await run(
       () => window.tide.source('add', { group: 'twitter', url: url.trim() }),
-      '已在巡星 Starwatch 关注该账号'
+      '已在速览关注该账号'
     )
     if (ok) {
       setOpen(false)
@@ -58,7 +58,7 @@ export function AddTwitter() {
               }}
             />
           </label>
-          <small>仅在巡星 Starwatch 订阅公开帖文，不会操作你的 X 账号。首次同步不推送旧帖。</small>
+          <small>仅在速览订阅公开帖文，不会操作你的 X 账号。首次同步不推送旧帖。</small>
         </div>
       </Modal>
     </>
@@ -176,7 +176,7 @@ export function TwitterPanel({
   )
   const unread = new Map<string, number>()
   for (const row of posts) unread.set(row.source, (unread.get(row.source) || 0) + 1)
-  const priority = selected ? !!officialX(selected.id) : sources.some((s) => officialX(s.id))
+  const priority = selected ? priorityX(selected) : sources.some(priorityX)
   const label = (s: Source) => xIndex.get(s.id)?.name || s.name
   const success = selected ? selected.lastSuccess : Math.max(0, ...sources.map((s) => s.lastSuccess || 0))
   const error = selected ? selected.error : failures.length ? failures.length + ' 个账号同步失败' : ''
@@ -193,7 +193,10 @@ export function TwitterPanel({
     : !prefs.interval
       ? '当前仅手动同步'
       : priority
-        ? '四个重点产品的官方 X 新帖优先，其他账号共用普通额度' + (prefs.quiet ? '，遵守免打扰时段' : '')
+        ? (selected
+            ? '该账号的新帖和重要回复优先推送，不占普通快讯额度'
+            : '四个产品官方账号和已设高优先级的账号不占普通快讯额度') +
+          (prefs.quiet ? '，遵守免打扰时段' : '')
         : prefs.singleAlert && sent >= prefs.maxAlerts
           ? '今日普通快讯已达上限，新帖仍会同步'
           : '新帖与普通快讯共用每日 ' + prefs.maxAlerts + ' 条限额'
@@ -214,7 +217,10 @@ export function TwitterPanel({
                   options={[
                     { label: '全部账号', value: '' },
                     ...sources.map((s) => ({
-                      label: s.name + (isCompanyX(s.id) ? ' · 官方' : isExpertX(s.id) ? ' · 核心人物' : ''),
+                      label:
+                        s.name +
+                        (isCompanyX(s.id) ? ' · 官方' : isExpertX(s.id) ? ' · 核心人物' : '') +
+                        (s.xPriority ? ' · 高优先级' : ''),
                       value: s.id
                     }))
                   ]}
@@ -270,15 +276,37 @@ export function TwitterPanel({
               <button
                 key={s.id}
                 aria-pressed={selected?.id === s.id}
-                title={s.name + (officialX(s.id) ? ' · 官方账号，最高提醒优先级' : '')}
+                title={
+                  s.name +
+                  (officialX(s.id) ? ' · 官方账号，最高提醒优先级' : s.xPriority ? ' · 高优先级' : '')
+                }
                 onClick={() => choose(s.id)}
               >
                 <span className="truncate">{label(s)}</span>
-                {officialX(s.id) && <Zap size={13} fill="currentColor" aria-hidden="true" />}
+                {priorityX(s) && <Zap size={13} fill="currentColor" aria-hidden="true" />}
                 <small title="未读">{unread.get(s.id) || '–'}</small>
                 {!!s.error && <i className="x-issue" title={s.error} />}
               </button>
             ))}
+          </div>
+        )}
+        {selected && !officialX(selected.id) && (
+          <div className="split x-priority-setting">
+            <span>
+              <Zap size={14} />
+              高优先级推送
+            </span>
+            <Switch
+              aria-label="高优先级推送"
+              checked={!!selected.xPriority}
+              disabled={!!sync}
+              onChange={(xPriority) =>
+                void run(
+                  () => window.tide.source('priority', { id: selected.id, xPriority }),
+                  xPriority ? '已开启高优先级推送' : '已恢复普通优先级'
+                )
+              }
+            />
           </div>
         )}
         <ReplyOptions />

@@ -1,4 +1,4 @@
-# 巡星 Starwatch 仅跟踪项目文件。新增根目录文件时同时更新 scripts/privacy.mjs 的清单。
+# 速览 仅跟踪项目文件。新增根目录文件时同时更新 scripts/privacy.mjs 的清单。
 /*
 !/.gitignore
 !/.gitattributes

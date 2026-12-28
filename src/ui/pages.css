@@ -57,6 +57,16 @@
 .twitter-name .ok-dot {
   display: inline-block;
 }
+.x-priority-setting > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.x-priority-setting svg {
+  color: var(--accent);
+}
 .twitter-index {
   display: grid;
   grid-template-columns: auto 1fr;

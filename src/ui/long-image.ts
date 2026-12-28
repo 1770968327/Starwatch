@@ -1,5 +1,6 @@
 import { issueNumber, two, type Paper, originalText } from '../shared/daily'
 import { dateLabel, clock, teaser } from '../shared/model'
+import { productSubtitle } from '../../package.json'
 
 const ink = '#10213e',
   blue = '#2056cb',
@@ -127,8 +128,8 @@ export async function exportPaper(data: Paper, images: boolean, status: (v: stri
   }
   let y = 0
   const cover = commands.length
-  line('巡星  AI 早报', 62, 51, 39, paper, 720)
-  line('STARWATCH    /    NO. ' + issueNumber(data.at), 566, 60, 26, '#d7e8ff', 740)
+  line('速览  AI 早报', 62, 51, 39, paper, 720)
+  line(productSubtitle + '    /    NO. ' + issueNumber(data.at), 566, 60, 26, '#d7e8ff', 740)
   y = wrap(data.focus[0].title, 62, 151, 930, 58, 82, paper, 740)
   line(
     dateLabel(data.at, true) +
@@ -275,7 +276,7 @@ export async function exportPaper(data: Paper, images: boolean, status: (v: stri
   }
   y =
     wrap(
-      data.model ? '巡星    /    Codex 整理，请以原始来源为准。' : '巡星    /    本地选编',
+      data.model ? '速览    /    Codex 整理，请以原始来源为准。' : '速览    /    本地选编',
       60,
       y + 28,
       946,

@@ -17,6 +17,7 @@ import {
 } from './git-local.mjs'
 import {
   version,
+  portable,
   currentDir,
   archiveApp,
   archiveSetup,
@@ -76,7 +77,7 @@ function setup() {
 }
 
 async function status() {
-  console.log('\n巡星 Starwatch · 源码 ' + version())
+  console.log('\n速览 · 源码 ' + version())
   console.log(git(['status', '--short', '--branch', '-uall']))
   console.log(
     '远程仓库数量 ' +
@@ -149,7 +150,7 @@ async function backup() {
   requireClean()
   audit()
   const sha = git(['rev-parse', '--short=10', 'HEAD'])
-  const target = filename('源码', '巡星Starwatch-' + sha + '-' + stamp() + '.bundle')
+  const target = filename('源码', '速览-' + sha + '-' + stamp() + '.bundle')
   git(['bundle', 'create', target, '--branches', '--tags', 'HEAD'])
   git(['bundle', 'verify', target])
   if (
@@ -168,7 +169,9 @@ function availableBackups() {
   const folder = localFolder('源码')
   return fs
     .readdirSync(folder, { withFileTypes: true })
-    .filter((e) => e.isFile() && /^(?:知潮AI|巡星Starwatch)-[a-f0-9]{10,64}-\d{17}\.bundle$/.test(e.name))
+    .filter(
+      (e) => e.isFile() && /^(?:知潮AI|巡星Starwatch|速览)-[a-f0-9]{10,64}-\d{17}\.bundle$/.test(e.name)
+    )
     .map((e) => e.name)
     .sort((a, b) => b.slice(-24).localeCompare(a.slice(-24)))
 }
@@ -193,7 +196,7 @@ async function restoreBackup(name) {
     refs.find(([id, ref]) => id === commit && ref === 'refs/heads/main') ||
     refs.find(([id, ref]) => id === commit && ref.startsWith('refs/heads/'))
   if (!chosen || refs.length + 1 !== lines.length) throw Error('备份中的分支记录不完整。')
-  const dest = filename('恢复', '巡星Starwatch-' + stamp())
+  const dest = filename('恢复', '速览-' + stamp())
   fs.mkdirSync(dest)
   const here = (...args) =>
     git(['-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always', '-C', dest, ...args])
@@ -250,7 +253,7 @@ function exportZip(v = 'HEAD') {
   const sha = git(['rev-parse', '--verify', '--quiet', ref + '^{commit}'], undefined, [0, 1])
   if (!sha) throw Error('找不到对应源码提交。请用选项 1 区分源码标签和便携程序。')
   audit()
-  const name = '巡星Starwatch-' + v + '-' + sha.slice(0, 10)
+  const name = '速览-' + v + '-' + sha.slice(0, 10)
   const target = filename('导出', name + '-' + stamp() + '.zip')
   git(['archive', '--format=zip', '--prefix=' + name + '/', '--output', target, sha])
   console.log('已导出 ' + v + ' 的已提交源码。文件位于 ' + path.relative(root, target))
@@ -272,7 +275,7 @@ async function tag() {
       .some((s) => s === '## ' + v || s.startsWith('## ' + v + ' '))
   )
     throw Error('请先更新 CHANGELOG.md 对应的二级版本标题。')
-  if (!fs.existsSync(path.join(currentDir, '巡星Starwatch.exe')))
+  if (!fs.existsSync(path.join(currentDir, portable(v).appName)))
     throw Error('请先运行 npm run pack 和 npm run deliver。')
   const commit = head()
   const staged = await verifyApp(v, file('release'))
@@ -288,12 +291,7 @@ async function tag() {
     '-a',
     v,
     '-m',
-    '巡星 Starwatch ' +
-      v +
-      '\n\nWindows x64 SHA-256 ' +
-      info.hash +
-      '\nWindows x64 Setup SHA-256 ' +
-      installer,
+    '速览 ' + v + '\n\nWindows x64 SHA-256 ' + info.hash + '\nWindows x64 Setup SHA-256 ' + installer,
     commit
   ])
   console.log('已在本机标记 ' + v + ' · ' + commit.slice(0, 10) + '。未发布到网络。')
@@ -325,7 +323,7 @@ async function menu() {
   }
   try {
     while (true) {
-      console.log('\n  巡星 Starwatch  /  本地版本管理  ' + version() + '\n')
+      console.log('\n  速览  /  本地版本管理  ' + version() + '\n')
       console.log('  1  查看改动和历史版本       2  保存进度到 Git')
       console.log('  3  检查隐私和提交历史       4  备份全部源码历史')
       console.log('  5  导出指定版本源码 ZIP     6  核验并取出 EXE')

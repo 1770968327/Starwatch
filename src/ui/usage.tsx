@@ -249,7 +249,7 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
       title={
         <div className="usage-heading">
           Codex 用量
-          <small>仅统计本机巡星 Starwatch · 自 {dateKey(today.since)} 起</small>
+          <small>仅统计本机「速览」 · 自 {dateKey(today.since)} 起</small>
           <button
             className="account-link"
             title="在浏览器中查看整个账号的用量与重置时间"
@@ -437,7 +437,7 @@ function Overview({
         <div className="usage-empty">
           <ChartColumn size={29} />
           <h3>这段时间还没有调用</h3>
-          <p>巡星通过 Codex 测速、生成摘要或翻译全文后，用量会显示在这里。</p>
+          <p>速览通过 Codex 测速、生成摘要或翻译全文后，用量会显示在这里。</p>
         </div>
       ) : (
         <>
@@ -856,7 +856,7 @@ function ProtectionSettings({
           和积分在请求结束后结算，最后一次可能超出上限。设置这两项中的任一上限后，上一笔未结算时不能发起新请求，缺少对应数据时按达到上限处理。
         </p>
         <p>
-          范围包括本机巡星发起的所有 Codex 模型调用。积分按 {RATE_DATE}{' '}
+          范围包括本机速览发起的所有 Codex 模型调用。积分按 {RATE_DATE}{' '}
           的标准费率估算，无法反映账号实际扣款。API 服务与离线翻译不受影响。
         </p>
       </div>

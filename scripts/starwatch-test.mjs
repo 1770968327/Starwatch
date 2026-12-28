@@ -56,7 +56,7 @@ async function start() {
   await cdp.send('DOM.enable')
   await cdp.send('CSS.enable')
   await page.locator('.workspace').waitFor()
-  assert.equal(await page.title(), '巡星 Starwatch')
+  assert.equal(await page.title(), '速览')
 }
 async function faces(selector) {
   await page.evaluate(async () => {
@@ -186,6 +186,7 @@ try {
   await tap('显示摘要和图片')
   await tap('设置')
   await checkDefault()
+  assert.match(await page.locator('.preview-interface').innerText(), /BLINK/)
   await shot('typography')
   // A drag updates the adjacent sample immediately, but persists only the released value.
   const track = await page.locator('[data-size-field=newsSize] [data-slot=slider-track]').boundingBox()
@@ -251,6 +252,7 @@ try {
   await shot('max-push')
   await tap('设置')
   await tap('关于')
+  assert.equal(await page.locator('.about h2').innerText(), '速览 BLINK')
   await shot('max-about')
   await app.close()
   await start()

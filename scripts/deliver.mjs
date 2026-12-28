@@ -1,5 +1,5 @@
 // Install the verified portable build separately from both the staging area and the version archives.
-import { verifyApp, version, ensureCurrentDir, hashFile } from './versions.mjs'
+import { verifyApp, version, ensureCurrentDir, hashFile, portable } from './versions.mjs'
 import { file, root, ensureRegular } from './git-local.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,7 +20,7 @@ assert.ok(size > 40000000)
 
 const folder = ensureCurrentDir()
 const out = path.join(folder, filename)
-const manifest = path.join(folder, '巡星Starwatch.sha256')
+const manifest = path.join(folder, portable(version()).checksum)
 const proof = checksum + '  ' + filename + '\r\n'
 const exists = fs.existsSync(out)
 if (fs.existsSync(manifest)) ensureRegular(root, manifest)

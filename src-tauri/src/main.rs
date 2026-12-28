@@ -18,7 +18,7 @@ use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
-const TITLE: &str = "巡星 Starwatch";
+const TITLE: &str = "速览";
 struct Desktop {
     engine: Engine,
     dir: PathBuf,
@@ -59,18 +59,18 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &item("open", "打开巡星 Starwatch")?,
+            &item("open", "打开速览")?,
             &item("brief", "阅读简报")?,
             &item("refresh", "立即刷新")?,
             &PredefinedMenuItem::separator(app)?,
             &item("settings", "推送设置")?,
-            &item("quit", "退出巡星")?,
+            &item("quit", "退出速览")?,
         ],
     )?;
     TrayIconBuilder::new()
         .menu(&menu)
         .icon(app.default_window_icon().unwrap().clone())
-        .tooltip("巡星 Starwatch · 行业新闻")
+        .tooltip("速览 · 行业新闻")
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|icon, event| {
             if matches!(
@@ -128,7 +128,7 @@ fn control(win: &WebviewWindow, state: &Desktop, op: &str) -> Result<Value> {
                 {
                     let _ = platform::notify(
                         win.app_handle(),
-                        &json!({"title":"巡星仍在后台运行","detail":"从系统托盘重新打开，右键点击图标可退出。"}),
+                        &json!({"title":"速览仍在后台运行","detail":"从系统托盘重新打开，右键点击图标可退出。"}),
                     );
                     let _ = fs::write(state.dir.join("tray-tip"), b"1");
                 }
@@ -165,7 +165,7 @@ async fn run(
     args: Value,
 ) -> Result<Value, String> {
     if window.label() != "main" || !window.url().is_ok_and(|url| local(&url)) {
-        return Err("请在巡星窗口中操作".into());
+        return Err("请在速览窗口中操作".into());
     }
     match op.as_str() {
         "control" => {
@@ -191,7 +191,7 @@ async fn run(
                 let stamp = args[1].as_str().filter(|v| v.len() == 8 && v.bytes().all(|c| c.is_ascii_digit()))
                     .ok_or_else(|| "早报日期无效".to_string())?;
                 platform::host(&app, offline, "save", json!({
-                    "name":format!("巡星-AI早报-{stamp}.png"),
+                    "name":format!("速览-AI早报-{stamp}.png"),
                     "content": encoded
                 })).map_err(|e| e.to_string())
             }).await.map_err(|_| "保存图片失败".to_string())?
@@ -343,7 +343,7 @@ fn main() {
             if offline {
                 eprintln!("Starwatch QA startup failed: {e}");
             } else {
-                rfd::MessageDialog::new().set_title("巡星 Starwatch 未能启动").set_level(rfd::MessageLevel::Error).set_description("请检查 WebView2、可用空间和数据库权限，关闭其他实例后重试。原数据仍保存在原目录。").show();
+                rfd::MessageDialog::new().set_title("速览未能启动").set_level(rfd::MessageLevel::Error).set_description("请检查 WebView2、可用空间和数据库权限，关闭其他实例后重试。原数据仍保存在原目录。").show();
             }
             std::process::exit(1)
         }

@@ -1,8 +1,9 @@
 import { TypographySettings } from './typography'
+import { productName, productSubtitle } from '../../package.json'
 import { FilterReview, PublisherSettings } from './quality'
 import { AddTwitter } from './twitter'
 import { isForum } from '../shared/channels'
-import { isCompanyX, isExpertX, officialX, xIndex } from '../shared/official'
+import { isCompanyX, isExpertX, officialX, xDefaults } from '../shared/official'
 import { motion } from 'motion/react'
 import { AiSettings } from './ai-settings'
 import React, { useState, useEffect } from 'react'
@@ -491,7 +492,7 @@ function NotifySettings({ open }: { open: (v: Secret) => void }) {
         </Option>
         <Option
           title="重要快讯"
-          desc="四个官方 X 账号的原创帖与重要回复优先提醒，免打扰结束后补发近 24 小时的未读新帖。普通快讯只提醒近 4 小时的消息。"
+          desc="四个产品官方账号和已设高优先级的 X 账号优先提醒。免打扰结束后补发近 24 小时的未读新帖和重要回复。普通快讯只提醒近 4 小时的消息。"
         >
           <Toggle label="重要快讯" value={p.breaking} set={(breaking) => void update({ breaking })} />
         </Option>
@@ -510,7 +511,7 @@ function NotifySettings({ open }: { open: (v: Secret) => void }) {
             </Option>
             <Option
               title="每天的普通快讯上限"
-              desc="Codex、Gemini、DeepSeek、Claude 官方 X 新帖优先送达，不占普通快讯额度。早报和周报另计。"
+              desc="Codex、Gemini、DeepSeek、Claude 官方账号及在「X 关注」中设为高优先级的账号，不占普通快讯额度。早报和周报另计。"
             >
               <Select
                 aria-label="每日快讯上限"
@@ -551,7 +552,9 @@ function About() {
       <div className="about">
         <img src="logo.png" width="65" alt="" />
         <div>
-          <h2>巡星 Starwatch</h2>
+          <h2>
+            {productName} {productSubtitle}
+          </h2>
           <span>Windows 桌面版 · v{data.version}</span>
         </div>
       </div>
@@ -592,7 +595,7 @@ function About() {
             查看说明
           </Button>
         </Option>
-        <Option title="开源许可" desc="巡星采用 GPL-3.0-only。查看对应源码链接、许可全文及第三方组件声明。">
+        <Option title="开源许可" desc="速览采用 GPL-3.0-only。查看对应源码链接、许可全文及第三方组件声明。">
           <Button
             icon={<BookOpenText size={15} />}
             onClick={() => void run(() => window.tide.control('licenses'))}
@@ -707,7 +710,7 @@ export function Alerts() {
             {[
               p.morning && '早报 ' + p.morningAt,
               p.weekly && '周日 ' + p.weeklyAt,
-              p.breaking && '普通快讯 ≤ ' + p.maxAlerts + ' 条 / 天 · 官方 X 优先',
+              p.breaking && '普通快讯 ≤ ' + p.maxAlerts + ' 条 / 天 · 高优先级另计',
               p.quiet && '免打扰 ' + p.quietFrom + ' – ' + p.quietTo
             ]
               .filter(Boolean)
@@ -886,7 +889,7 @@ export function Sources() {
                 </p>
               </div>
               <div className="spacer" />
-              {(s.group === 'custom' || (s.group === 'twitter' && !xIndex.has(s.id))) && (
+              {(s.group === 'custom' || (s.group === 'twitter' && !xDefaults.some((x) => x.id === s.id))) && (
                 <IconBtn label={'移除 ' + s.name} onClick={() => remove(s)} disabled={!!sync}>
                   <Trash2 size={15} />
                 </IconBtn>
@@ -912,6 +915,7 @@ export function Sources() {
                         : s.lang === 'zh'
                           ? '中文'
                           : '英文'}
+                {s.group === 'twitter' && s.xPriority && ' · 高优先级'}
               </span>
               <div className="spacer" />
               {!s.enabled ? (

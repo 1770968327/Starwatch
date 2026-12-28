@@ -68,7 +68,7 @@ pub fn notify(app: &AppHandle, data: &Value) -> Result<()> {
     // Unpackaged desktop apps need a per-user notification identity.
     let (app_id, _) = RegKey::predef(HKEY_CURRENT_USER)
         .create_subkey(r"Software\Classes\AppUserModelId\cn.tidenews.reader")?;
-    app_id.set_value("DisplayName", &"巡星 Starwatch")?;
+    app_id.set_value("DisplayName", &super::TITLE)?;
     app_id.set_value(
         "IconUri",
         &std::env::current_exe()?.to_string_lossy().into_owned(),
@@ -80,7 +80,7 @@ pub fn notify(app: &AppHandle, data: &Value) -> Result<()> {
         json!({"kind":"show","view":"alerts","recordId":data["deliveryId"]})
     };
     Toast::new("cn.tidenews.reader")
-        .title(data["title"].as_str().unwrap_or("巡星 Starwatch"))
+        .title(data["title"].as_str().unwrap_or(super::TITLE))
         .text1(data["detail"].as_str().unwrap_or(""))
         .sound(None)
         .on_activated(move |_| {
@@ -150,7 +150,7 @@ pub fn host(app: &AppHandle, offline: bool, op: &str, data: Value) -> Result<Val
                 data["detail"].as_str().unwrap_or_default(),
                 data["scope"].as_str().unwrap_or_default()
             ));
-            let title = wide("巡星 Starwatch · Codex 额度保护");
+            let title = wide("速览 · Codex 额度保护");
             let hwnd = win.hwnd()?.0;
             let result = unsafe {
                 MessageBoxW(
@@ -175,7 +175,7 @@ pub fn host(app: &AppHandle, offline: bool, op: &str, data: Value) -> Result<Val
             let content = data["content"].as_str().ok_or_else(|| anyhow!("内容无效"))?;
             let png = if ext == "png" { Some(decode_paper(content)?) } else { None };
             let mut dialog = rfd::FileDialog::new()
-                .set_title("巡星 · 导出")
+                .set_title("速览 · 导出")
                 .set_file_name(file)
                 .add_filter(
                     if ext == "png" {

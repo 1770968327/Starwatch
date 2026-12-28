@@ -90,6 +90,7 @@ internal sealed class Setup
         sky.Background = new ImageBrush(Image("sky")) { Stretch = Stretch.UniformToFill };
         RenderOptions.SetBitmapScalingMode(sky, BitmapScalingMode.HighQuality);
         View.Icon = Find<Image>("Logo").Source = Image("logo");
+        Text("Subtitle", String.Join(" ", Build.Subtitle.ToCharArray()));
         Text("Build", "AI 行业阅读器     /     v" + Build.Version + "     /     Windows x64");
         location = Find<TextBox>("Location");
         action = Find<Button>("Install");
@@ -108,7 +109,7 @@ internal sealed class Setup
         browse.Click += delegate {
             using (var picker = new Forms.FolderBrowserDialog())
             {
-                picker.Description = "选择保存巡星的文件夹。将自动创建 Starwatch 子目录。";
+                picker.Description = "选择保存速览的文件夹。将自动创建 Starwatch 子目录。";
                 picker.SelectedPath = Directory.Exists(location.Text) ? location.Text : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 if (picker.ShowDialog() == Forms.DialogResult.OK)
                 {
@@ -178,7 +179,10 @@ internal sealed class Setup
     }
     bool ChooseLink(CheckBox box, Environment.SpecialFolder folder)
     {
-        string link = Path.Combine(Environment.GetFolderPath(folder),"巡星 Starwatch.lnk");
+        string parent = Environment.GetFolderPath(folder);
+        string link = Path.Combine(parent,"速览.lnk");
+        bool previous = existing.Length > 0 && !File.Exists(link);
+        if (previous) link = Path.Combine(parent,"巡星 Starwatch.lnk");
         if (!File.Exists(link)) { box.IsChecked = existing.Length == 0; return true; }
         try
         {
@@ -188,6 +192,7 @@ internal sealed class Setup
         }
         catch { }
         box.IsChecked = false;
+        if (previous) return true; // A foreign legacy link does not occupy the new name.
         box.IsEnabled = false;
         return false;
     }
@@ -199,8 +204,8 @@ internal sealed class Setup
         if (!linksAvailable.HasValue)
             linksAvailable = ChooseLink(desktop,Environment.SpecialFolder.DesktopDirectory) & ChooseLink(menu,Environment.SpecialFolder.Programs);
         location.ToolTip = location.Text;
-        if (linksAvailable == false) Hint("已保留原有的同名快捷方式，可从安装目录启动巡星。",false);
-        else if (existing.Length > 0) Hint("更新将保留订阅、收藏和设置。请先按 Ctrl + Q 退出巡星。",false);
+        if (linksAvailable == false) Hint("已保留原有的同名快捷方式，可从安装目录启动速览。",false);
+        else if (existing.Length > 0) Hint("更新将保留订阅、收藏和设置。请先按 Ctrl + Q 退出速览。",false);
         else Hint("安装包已包含离线翻译模型和中英文字体。",false);
     }
 
@@ -241,7 +246,7 @@ internal sealed class Setup
             if (File.Exists(target))
             {
                 try { using(File.Open(target,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {} }
-                catch (IOException) { throw new IOException("程序正在使用中，请按 Ctrl + Q 完全退出巡星后重试。"); }
+                catch (IOException) { throw new IOException("程序正在使用中，请按 Ctrl + Q 完全退出速览后重试。"); }
             }
         }
         return dir;
@@ -270,7 +275,7 @@ internal sealed class Setup
             using (var hash = SHA256.Create())
             {
                 if (Hex(hash.ComputeHash(stream)) != Build.CoreHash) throw new InvalidDataException();
-                report(40,"正在安装巡星及离线翻译模型…");
+                report(40,"正在安装速览及离线翻译模型…");
                 var start = new ProcessStartInfo(core, "/S" + (desk ? "" : " /NODESKTOP") + (menu ? "" : " /NOMENU") + " /D=" + dir) {
                     UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = temp
                 };
@@ -282,7 +287,7 @@ internal sealed class Setup
                         try { if (stage.Exists) report(40+(int)Math.Min(46,46*stage.Length/Build.AppBytes),"正在写入应用文件…"); }
                         catch (IOException) {}
                     }
-                    if (task.ExitCode != 0) throw new IOException("文件写入失败。请退出巡星并检查目录权限和剩余空间。");
+                    if (task.ExitCode != 0) throw new IOException("文件写入失败。请退出速览并检查目录权限和剩余空间。");
                 }
             }
             report(92,"正在检查应用和快捷方式…");
@@ -312,11 +317,11 @@ internal sealed class Setup
         if (done)
         {
             Text("Heading","安装完成");
-            Text("Description","巡星已准备就绪。你可以立即启动，也可以稍后从安装目录打开。");
+            Text("Description","速览已准备就绪。你可以立即启动，也可以稍后从安装目录打开。");
             Text("Scope","已为当前用户安装");
-            View.Title = "巡星 Starwatch 已安装";
+            View.Title = "速览已安装";
             cancel.Content = "完成";
-            Caption("启动巡星");
+            Caption("启动速览");
             action.Focus();
         }
         else if (working) { Caption("安装中"); Update(0,"正在准备安装文件…"); }
@@ -326,7 +331,7 @@ internal sealed class Setup
     internal void Update(int percent, string text)
     {
         Find<Border>("Progress").Width = 572 * percent / 100.0;
-        Text("Heading","正在安装巡星   " + percent + "%");
+        Text("Heading","正在安装速览   " + percent + "%");
         Text("Description",text);
     }
 
@@ -359,9 +364,9 @@ internal sealed class Setup
         bool first;
         using (var mutex = new Mutex(true,@"Local\Starwatch.Setup",out first))
         {
-            if (!first) { MessageBox.Show("另一个巡星安装窗口已打开。","巡星 Starwatch"); return 1; }
+            if (!first) { MessageBox.Show("另一个速览安装窗口已打开。","速览"); return 1; }
             try { return new Application().Run(new Setup().View); }
-            catch { MessageBox.Show("无法打开安装程序，请重新下载或使用便携版。","巡星 Starwatch"); return 2; }
+            catch { MessageBox.Show("无法打开安装程序，请重新下载或使用便携版。","速览"); return 2; }
         }
     }
 }

@@ -40,6 +40,8 @@ export type Source = {
   enabled: boolean
   lastSuccess?: number
   followedSince?: number
+  xPriority?: boolean
+  xPreset?: boolean
   xIndexAt?: number
   xPartial?: boolean
   googleNews?: boolean
@@ -298,7 +300,7 @@ export type NewsApi = {
   read: (ids: string[], value: boolean, openedId?: string) => Promise<void>
   clearHistory: () => Promise<void>
   save: (ids: string[], value: boolean) => Promise<void>
-  source: (action: 'toggle' | 'add' | 'remove', payload: Partial<Source>) => Promise<void>
+  source: (action: 'toggle' | 'add' | 'remove' | 'priority', payload: Partial<Source>) => Promise<void>
   configure: (changes: Changes) => Promise<void>
   checkModel: () => Promise<ModelCheck>
   codexInfo: (refresh?: boolean) => Promise<CodexInfo>
@@ -508,7 +510,7 @@ export function digest(type: Edition, source: Cluster[], now: number, prefs: Pre
     ...priority.slice(0, limit),
     ...selectTop(rest, Math.max(0, limit - priority.length), now, prefs)
   ]
-  const headline = '巡星 Starwatch · ' + eventNames[type] + ' ' + dateLabel(now)
+  const headline = '速览 · ' + eventNames[type] + ' ' + dateLabel(now)
   const text =
     [week ? '近 7 天' : '近 24 小时', '共 ' + news.length + ' 个事件，精选 ' + items.length + ' 条'].join(
       '，'

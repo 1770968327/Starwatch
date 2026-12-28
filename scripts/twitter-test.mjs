@@ -2,10 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bundled } from './lib.mjs'
 
-const { request, twitterPosts, twitterFeed, readTimeline, PublicXIndex } = await bundled(
-  "export * from './src/domain/twitter'; export * from './src/rules/http';",
-  'twitter'
-)
+const { request, twitterPosts, twitterFeed, readTimeline, PublicXIndex, optionalProfiles, xDefaults } =
+  await bundled(
+    "export * from './src/domain/twitter'; export * from './src/rules/http'; export * from './src/shared/official';",
+    'twitter'
+  )
 const source = {
   id: 'x-thsottiaux',
   group: 'twitter',
@@ -210,10 +211,49 @@ test('X shell uses the built-in index for IDs only and displays verified X text 
   assert.ok(!direct.indexed)
 })
 
+for (const { handle, name } of optionalProfiles) {
+  test(
+    'optional X profile @' + handle + ' requires local enrollment independent of alert priority',
+    async () => {
+      const url = 'https://x.com/' + handle
+      const key = handle.toLowerCase()
+      const account = { ...source, name, id: 'x-' + key, url: 'https://x.com/' + key }
+      assert.ok(!xDefaults.some((s) => s.id === account.id))
+      const requests = []
+      const fetch = async (target) => {
+        requests.push(target)
+        if (target === url) return response(shell)
+        if (target === indexURL.replace('thsottiaux', handle))
+          return response(rss().replaceAll('thsottiaux', handle))
+        return response(JSON.stringify(embed()).replaceAll('thsottiaux', handle))
+      }
+      await assert.rejects(readTimeline({ ...account, xPriority: true }, fetch, now, new PublicXIndex()))
+      assert.deepEqual(requests, [url])
+      for (const xPriority of [false, true]) {
+        const result = await readTimeline(
+          { ...account, xPreset: true, xPriority },
+          fetch,
+          now,
+          new PublicXIndex()
+        )
+        assert.ok(result.indexed)
+        assert.equal(result.items[0].source, account.id)
+        assert.equal(result.items[0].url, account.url + '/status/' + id)
+        assert.ok(result.items[0].reasons.includes('核心人物发言'))
+        assert.ok(!result.items[0].reasons.some((reason) => reason.includes('官方 X')))
+      }
+    }
+  )
+}
 test('no public index for disabled fallback, custom handles, login pages, access denials or rate limits', async () => {
   for (const [account, index, page] of [
     [source, undefined, shell],
     [{ ...source, id: 'x-user', url: 'https://x.com/user' }, new PublicXIndex(), shell],
+    [
+      { ...source, id: 'x-user', url: 'https://x.com/user', xPriority: true, xPreset: true },
+      new PublicXIndex(),
+      shell
+    ],
     [source, new PublicXIndex(), '<title>Login</title><script></script>'],
     [source, new PublicXIndex(), 403],
     [source, new PublicXIndex(), 429]

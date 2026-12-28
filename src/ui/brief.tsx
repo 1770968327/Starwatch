@@ -124,7 +124,7 @@ export function Brief() {
           icon={<Send size={15} />}
           disabled={!has || (!!paper && busy)}
           onClick={() =>
-            share({ kind: type, label: paper ? '巡星 AI 早报 · ' + dateLabel(paper.at) : week.headline })
+            share({ kind: type, label: paper ? '速览 AI 早报 · ' + dateLabel(paper.at) : week.headline })
           }
         >
           发送到手机

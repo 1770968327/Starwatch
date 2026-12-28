@@ -5,11 +5,12 @@ import os from 'node:os'
 import fs from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { randomBytes } from 'node:crypto'
+import { portable, version } from './versions.mjs'
 const id = randomBytes(16).toString('hex')
 export const profile = path.join(os.tmpdir(), 'Starwatch-QA-' + id)
 export async function session(args = ['--twitter']) {
   const exe = path.resolve(
-    process.argv.slice(2).find((a) => /\.exe$/i.test(a)) || 'release/巡星Starwatch.exe'
+    process.argv.slice(2).find((a) => /\.exe$/i.test(a)) || path.join('release', portable(version()).appName)
   )
   const app = spawn(exe, args, {
     env: {

@@ -2,7 +2,7 @@ import { replyEntry } from './replies'
 import { load } from 'cheerio/slim'
 import { DAY, isChinese, teaser, type Source, type Story } from '../shared/model'
 import { classify, clean, hash, eventKey } from './parse'
-import { officialX, isCompanyX, isExpertX, xIndex } from '../shared/official'
+import { officialX, isCompanyX, isExpertX, xIndex, xDefaults } from '../shared/official'
 import type { request } from '../rules/http'
 
 export function accountOf(input: string) {
@@ -250,7 +250,12 @@ export class PublicXIndex {
   async read(source: Source, fetch: typeof request, now: number): Promise<Timeline> {
     const account = profile(source.url)
     const builtin = xIndex.get(source.id)
-    if (!builtin || builtin.handle.toLowerCase() !== account || source.group !== 'twitter')
+    if (
+      !builtin ||
+      builtin.handle.toLowerCase() !== account ||
+      source.group !== 'twitter' ||
+      (source.xPreset !== true && !xDefaults.some((s) => s.id === source.id))
+    )
       throw Error('X 主页需要 JavaScript，手动关注的账号不会发送到公开索引')
     if (source.xIndexAt && !source.error && now >= source.xIndexAt && now - source.xIndexAt < indexTtl)
       return { items: [], cached: true }

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
 import { read, file } from './git-local.mjs'
-import { version, verifyApp, hashFile } from './versions.mjs'
+import { version, verifyApp, hashFile, portable } from './versions.mjs'
 if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('请在 Windows x64 中构建')
 const env = { ...process.env }
 // A portable MSVC + Rust installation may be used on this build machine.
@@ -35,9 +35,9 @@ const cargo = (args, pipe = false) =>
     stdio: pipe ? ['ignore', 'pipe', 'inherit'] : 'inherit'
   })
 const root = file('release')
-const name = '巡星Starwatch.exe'
-const exe = path.join(root, name)
 const v = version()
+const { appName: name, checksum } = portable(v)
+const exe = path.join(root, name)
 function rustNotices() {
   const packages = JSON.parse(
     cargo(
@@ -86,12 +86,12 @@ switch (process.argv[2]) {
     cargo(['build', '--locked', '--release', '-p', 'starwatch'])
     fs.mkdirSync(root, { recursive: true })
     if (fs.lstatSync(root).isSymbolicLink()) throw Error('发布目录不允许使用链接')
-    for (const f of [exe, file('release', '巡星Starwatch.sha256')]) {
+    for (const f of [exe, path.join(root, checksum)]) {
       if (fs.existsSync(f) && (!fs.lstatSync(f).isFile() || fs.lstatSync(f).isSymbolicLink()))
         throw Error('请检查发布路径')
     }
     fs.copyFileSync(path.resolve(env.CARGO_TARGET_DIR || 'target', 'release/starwatch.exe'), exe)
-    fs.writeFileSync(file('release', '巡星Starwatch.sha256'), (await hashFile(exe)) + '  ' + name + '\r\n')
+    fs.writeFileSync(path.join(root, checksum), (await hashFile(exe)) + '  ' + name + '\r\n')
     await verifyApp(v, root)
     console.log('Built', v, exe)
     break

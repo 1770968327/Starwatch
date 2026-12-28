@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="安装巡星 Starwatch" WindowStartupLocation="CenterScreen"
+        Title="安装速览" WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" Width="680" Height="524" FontFamily="Microsoft YaHei UI"
         Foreground="#14233F" FontSize="14" TextOptions.TextFormattingMode="Display"
@@ -102,8 +102,8 @@
                   <Image Name="Logo" RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
                 <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-                  <TextBlock Text="巡星" FontSize="29" Foreground="White" FontWeight="SemiBold"/>
-                  <TextBlock Text="S T A R W A T C H" FontFamily="Segoe UI Semibold" Foreground="#CADCFF" FontSize="12" Margin="1,1,0,0"/>
+                  <TextBlock Text="速览" FontSize="29" Foreground="White" FontWeight="SemiBold"/>
+                  <TextBlock Name="Subtitle" FontFamily="Segoe UI Semibold" Foreground="#CADCFF" FontSize="12" Margin="1,1,0,0"/>
                 </StackPanel>
               </StackPanel>
               <TextBlock Name="Build" FontSize="13" Margin="2,20,0,0" Foreground="#D2E3FF"/>

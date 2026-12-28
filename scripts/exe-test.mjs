@@ -6,14 +6,19 @@ const { page, stop } = await session()
 try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.locator('.workspace .sidebar').waitFor()
-  assert.equal(await page.title(), '巡星 Starwatch')
+  assert.equal(await page.title(), '速览')
+  assert.equal(await page.locator('.brand-word b').textContent(), 'BLINK')
+  assert.equal(
+    await page.locator('.brand-word').evaluate((element) => element.firstChild.textContent.trim()),
+    '速览'
+  )
   const result = await page.evaluate(async () => {
     const api = window.tide
     await document.fonts.ready
     const assets = await Promise.all(
       [
-        ['500 14px "Nunito"', 'Starwatch'],
-        ['400 14px "LXGW 975 Yuan SC"', '巡星'],
+        ['500 14px "Nunito"', 'BLINK'],
+        ['400 14px "LXGW 975 Yuan SC"', '速览'],
         ['650 16px "LXGW 975 Yuan SC"', '阅读']
       ].map(([family, text]) => document.fonts.load(family, text).then((v) => v.length))
     )

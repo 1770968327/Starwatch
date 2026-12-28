@@ -1,5 +1,5 @@
 import { AddTwitter, TwitterPanel } from './twitter'
-import { officialProduct, officialX, xIndex, isCompanyX, isExpertX } from '../shared/official'
+import { officialProduct, officialX, xIndex, isCompanyX, isExpertX, priorityX } from '../shared/official'
 import { overviewItems, recommend } from '../shared/overview'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { useDialogs, Button, Popover, Select, Switch } from './controls'
@@ -283,7 +283,7 @@ function WatchList() {
             name: xIndex.get(source.id)?.name || source.name,
             latest,
             unread,
-            priority: !!officialX(source.id)
+            priority: priorityX(source)
           }
         })
         .sort((a, b) => Number(b.priority) - Number(a.priority) || b.latest - a.latest)
@@ -314,7 +314,11 @@ function WatchList() {
           onClick={() => viewAccount(source.id)}
         >
           <span className="truncate">{name}</span>
-          {priority && <BadgeCheck aria-label="官方账号" className="verified" size={15} />}
+          {officialX(source.id) ? (
+            <BadgeCheck aria-label="官方账号" className="verified" size={15} />
+          ) : (
+            priority && <Zap aria-label="高优先级推送" className="verified" size={15} />
+          )}
           <span className="flex-1" />
           <time>{latest ? ago(latest, now) : source.error ? '同步失败' : '暂无'}</time>
           <span className="unread-n" aria-label={unread + ' 条未读'}>

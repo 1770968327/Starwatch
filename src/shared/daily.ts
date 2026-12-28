@@ -286,7 +286,7 @@ export function paperFrom(
 export function morningText(paper: Paper) {
   const safe = (s: string) => s.replace(/[\x60*[\]<>\\]/g, '')
   return [
-    '# 巡星 AI 早报 · ' + dateKey(paper.at),
+    '# 速览 AI 早报 · ' + dateKey(paper.at),
     '## 今日重点',
     ...paper.focus.map((c) => '- ' + safe(c.title)),
     ...paper.groups.flatMap((g) => [
