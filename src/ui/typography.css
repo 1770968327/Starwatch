@@ -67,6 +67,12 @@
   border-radius: 6px;
   color: var(--sub);
 }
+.size-field:is(:focus-within, :hover) output {
+  color: var(--on);
+}
+.size-field output {
+  transition: color var(--speed);
+}
 .size-field button:hover:not(:disabled) {
   color: var(--on);
   background: var(--pale);
@@ -89,7 +95,7 @@
   background: var(--divider);
 }
 .size-field [data-slot='slider-range'] {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 84%, var(--aqua));
 }
 .size-field output {
   font-size: 0.875rem;
@@ -104,8 +110,12 @@
   font-weight: 450;
 }
 .type-preview {
-  border-radius: 8px;
-  background: var(--quiet);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--wash), var(--quiet));
+  border: 1px solid var(--border);
+  transition:
+    border-color var(--speed),
+    box-shadow var(--speed);
   min-width: 0;
   display: flex;
   position: relative;
@@ -113,12 +123,35 @@
   padding: 44px clamp(19px, 2.3vw, 36px) 24px;
   overflow-wrap: anywhere;
 }
+.font-controls:focus-within + .type-preview {
+  border-color: var(--tintborder);
+  box-shadow: 0 0 0 3px var(--wash);
+}
+.preview-copy {
+  min-width: 0;
+  width: 100%;
+}
+.preview-copy h3,
+.preview-copy p,
+.preview-interface {
+  transition: color var(--speed);
+}
+.fonts-sheet:has([data-size-field='newsSize']:focus-within) .preview-copy h3,
+.fonts-sheet:has([data-size-field='readerSize']:focus-within) .preview-copy p,
+.fonts-sheet:has([data-size-field='uiSize']:focus-within) .preview-interface {
+  color: var(--on);
+}
 .preview-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   position: absolute;
   left: clamp(19px, 2.3vw, 36px);
   top: 16px;
   font-size: 0.75rem;
-  color: var(--muted);
+  color: var(--on);
+  font-family: var(--ui);
+  font-weight: 580;
 }
 .preview-interface {
   font-size: var(--preview-ui);

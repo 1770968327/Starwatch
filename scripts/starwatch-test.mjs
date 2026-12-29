@@ -234,7 +234,24 @@ try {
   await page.locator('.search-panel input').waitFor()
   await page.keyboard.press('Escape')
   await page.locator('.search-panel').waitFor({ state: 'detached' })
+  await page.evaluate(() => {
+    window.uiChanges = []
+    window.stopChecking = window.tide.onEvent(({ kind, appearance }) => {
+      if (kind === 'change' || kind === 'appearance') window.uiChanges.push({ kind, appearance })
+    })
+  })
   await tap('切换至深色')
+  await page.waitForFunction(
+    () => window.uiChanges.length && document.documentElement.dataset.theme === 'dark'
+  )
+  const events = await page.evaluate(() => {
+    window.stopChecking()
+    return window.uiChanges
+  })
+  assert.equal(events.length, 1)
+  assert.equal(events[0].kind, 'appearance')
+  assert.equal(events[0].appearance.theme, 'dark')
+  assert.equal(typeof events[0].appearance.motion, 'boolean')
   await tap('设置')
   await shot('max-dark')
   await tap('今日速览')
@@ -256,6 +273,7 @@ try {
   await shot('max-about')
   await app.close()
   await start()
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
   assert.deepEqual(await prefs(), edited)
   await tap('设置')
   await expectSize('.preview-copy h3', 22)

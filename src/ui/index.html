@@ -8,13 +8,17 @@
       content="default-src 'none'; connect-src ipc: http://ipc.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"
     />
     <title>速览</title>
+    <script src="paint.js"></script>
     <link rel="icon" href="logo.png" />
     <link rel="stylesheet" href="theme.css" />
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
     <div id="root">
-      <section class="boot"><img src="logo.png" width="48" alt="速览" /></section>
+      <section class="boot launch" role="status" aria-label="正在打开速览">
+        <span class="blink-mark"><img src="logo.png" width="56" height="56" alt="" /></span>
+        <div>速览<b>BLINK</b></div>
+      </section>
     </div>
     <script src="app.js"></script>
   </body>

@@ -92,6 +92,9 @@ export class ProjectLibrary {
       return Promise.resolve({ ...this.current(), notice: (e as Error).message })
     }
   }
+  trending() {
+    return this.discovery.trending(() => this.current())
+  }
   private item(repo: string) {
     if (!validRepo(repo)) throw Error('项目地址无效')
     const c = this.current()

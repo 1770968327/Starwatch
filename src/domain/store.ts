@@ -59,6 +59,12 @@ export function preferences(raw: Partial<Preferences>): Preferences {
     ...typography(raw),
     motion: bool(p.motion),
     xPublicIndex: bool(p.xPublicIndex),
+    fastPriority: bool(p.fastPriority),
+    redditDirect: bool(p.redditDirect),
+    searches: keywords(p.searches)
+      .filter((word) => keywords(p.watches).includes(word))
+      .slice(0, 8),
+    scoreFocus: p.scoreFocus === 'tools' || p.scoreFocus === 'research' ? p.scoreFocus : 'balanced',
     tray: bool(p.tray),
     startup: bool(p.startup),
     interval: [0, 5, 15, 30, 60, 120].includes(p.interval) ? p.interval : 15,
@@ -165,6 +171,7 @@ export class NewsStore {
         'CREATE TABLE IF NOT EXISTS delivery(id TEXT PRIMARY KEY,stamp INTEGER NOT NULL,body TEXT NOT NULL);' +
         'CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, body TEXT, feed TEXT, stamp INTEGER NOT NULL);' +
         'CREATE TABLE IF NOT EXISTS full_translations(article TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,revision TEXT NOT NULL,engine TEXT NOT NULL,stamp INTEGER NOT NULL,result TEXT NOT NULL,PRIMARY KEY(article,engine));' +
+        'CREATE TABLE IF NOT EXISTS x_translations(post TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, revision TEXT NOT NULL, result TEXT NOT NULL);' +
         'CREATE TABLE IF NOT EXISTS illustrations(key TEXT PRIMARY KEY,article TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,bytes BLOB NOT NULL,last INTEGER NOT NULL);' +
         'CREATE INDEX IF NOT EXISTS illustrationDate ON illustrations(last DESC);' +
         'CREATE TABLE IF NOT EXISTS images(id TEXT PRIMARY KEY,bytes BLOB,last INTEGER NOT NULL);'
@@ -315,12 +322,28 @@ export class NewsStore {
   }
   sources(): Source[] {
     const stored = this.get<Source[]>('sources', [])
+    const queries: Source[] = this.prefs().searches.map((word) => ({
+      id: 'rss-search-' + hash(word),
+      searchTerm: word,
+      group: 'media',
+      url: 'https://news.google.com/rss/search?q=' + encodeURIComponent(word),
+      name: '主动搜索 · ' + word,
+      lang: 'zh',
+      enabled: true
+    }))
     return [
-      ...builtins
-        .filter((s) => !stored.some((x) => x.group === 'custom' && x.url === s.url))
+      ...[...builtins, ...queries]
+        .filter((s) => s.searchTerm || !stored.some((x) => x.group === 'custom' && x.url === s.url))
         .map((s) => {
           const state = stored.find((x) => x.id === s.id)
           if (!state) return { ...s }
+          if (s.group === 'twitter' && s.url !== state.url)
+            return {
+              ...s,
+              enabled: state.enabled,
+              xPriority: state.xPriority,
+              followedSince: state.followedSince
+            }
           // On a feed change, keep the subscription switch but discard the old
           // endpoint's ETag, Last-Modified, errors and rate-limit cooldown.
           if (s.group === 'media' && state.url !== s.url) return { ...s, enabled: state.enabled }
@@ -445,6 +468,25 @@ export class NewsStore {
       JSON.stringify({ translated, synopsis, translationKind, localFormat, translationModel }),
       id
     )
+  }
+  // Keep list translations out of language (summaries) and full_translations
+  // (reader progress). Reading the news snapshot never loads this cache.
+  postTranslation(id: string, revision: string) {
+    const row = this.stmt('SELECT result FROM x_translations WHERE post=? AND revision=?').get(id, revision)
+    return typeof row?.result === 'string' ? row.result : undefined
+  }
+  savePostTranslation(id: string, revision: string, text: string) {
+    this.transaction(() => {
+      this.stmt('INSERT OR REPLACE INTO x_translations(post,revision,result) VALUES(?,?,?)').run(
+        id,
+        revision,
+        text
+      )
+      // INSERT OR REPLACE assigns a fresh rowid. Keep at most 256 complete posts.
+      this.stmt(
+        'DELETE FROM x_translations WHERE rowid <= (SELECT rowid FROM x_translations ORDER BY rowid DESC LIMIT 1 OFFSET 256)'
+      ).run()
+    })
   }
   fullResult(id: string, revision: string, engine?: string) {
     const row = this.stmt(

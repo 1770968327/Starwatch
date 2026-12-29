@@ -62,6 +62,7 @@ const {
   checkModel,
   cloudPaused,
   localSummary,
+  translateExcerpt,
   CodexCli,
   codexCatalog,
   codexArgs,
@@ -1283,6 +1284,41 @@ const languageStory = {
   summary: 'A small update\nWe made the response faster.',
   lang: 'en'
 }
+test('inline translation preserves paragraphs, batches long posts and rejects changed figures', async () => {
+  const sizes = []
+  const text = Array(13).fill('A new release.').join('\n')
+  const translated = await translateExcerpt(text, async (lines) => {
+    sizes.push(lines.length)
+    return lines.map(() => '新版本。')
+  })
+  assert.deepEqual(sizes, [12, 1])
+  assert.equal(
+    (await translateExcerpt('The release is ready. Are you ready?', async () => ['已发布', '准备好了吗']))
+      .text,
+    '已发布。准备好了吗？'
+  )
+  assert.deepEqual(translated, { text: Array(13).fill('新版本。').join('\n'), partial: false })
+  assert.deepEqual(
+    await translateExcerpt('Good morning.\nWait 15 minutes.', async () => ['早上好。', '等待 5 分钟。']),
+    {
+      text: '早上好。\nWait 15 minutes.',
+      partial: true
+    }
+  )
+  await assert.rejects(
+    translateExcerpt('Hello there.', async () => []),
+    /完整结果/
+  )
+  await assert.rejects(
+    translateExcerpt('Hello there.', async () => ['Hello there.']),
+    /保留原文/
+  )
+  await assert.rejects(
+    translateExcerpt('a'.repeat(12001), async () => []),
+    /12000/
+  )
+})
+
 const languageService = (
   db,
   fetch,
@@ -1790,7 +1826,7 @@ function socialPost(handle, i, title, at = ts - 60000) {
   const s = socialSource(handle)
   const text =
     '<article><a href="/' +
-    handle +
+    new URL(s.url).pathname.slice(1) +
     '/status/' +
     (2000000000000000000n + BigInt(i)) +
     '"><time datetime="' +

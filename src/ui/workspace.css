@@ -29,7 +29,6 @@ time {
   height: 100%;
   grid-template-columns: var(--nav) minmax(0, 1fr);
   grid-template-rows: var(--title) minmax(0, 1fr);
-  transition: grid-template-columns 0.22s var(--ease);
   color: var(--primary);
 }
 .workspace.compact {
@@ -42,7 +41,14 @@ time {
   grid-row: 1/-1;
   min-width: 0;
   border-right: 1px solid var(--border);
-  background: var(--side);
+  background:
+    radial-gradient(
+      ellipse 145% 230px at 8% 0%,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent
+    ),
+    var(--side);
+  z-index: 9;
   overflow: hidden;
   padding: 0 10px 10px;
   position: relative;
@@ -77,8 +83,8 @@ time {
   font-size: 10px;
   line-height: 1;
   font-weight: 720;
-  color: var(--sub);
-  letter-spacing: 2px;
+  color: var(--on);
+  letter-spacing: 2.15px;
 }
 .brand .icon-btn {
   margin-left: auto;
@@ -89,25 +95,23 @@ time {
 .brand .icon-btn:hover {
   background: var(--soft);
 }
-.brand-toggle {
+.compact .brand .brand-toggle {
   width: 36px;
   height: 36px;
-  position: relative;
+  margin: 0;
+  position: absolute;
   border-radius: 9px;
 }
-.brand-toggle svg {
-  position: absolute;
+.compact .brand-toggle > svg {
   opacity: 0;
 }
-.brand-toggle:hover {
+.compact .brand-toggle:is(:hover, :focus-visible) {
   background: var(--soft);
 }
-.brand-toggle:hover img,
-.brand-toggle:focus-visible img {
+.compact .brand:has(.brand-toggle:is(:hover, :focus-visible)) .blink-mark {
   opacity: 0;
 }
-.brand-toggle:hover svg,
-.brand-toggle:focus-visible svg {
+.compact .brand-toggle:is(:hover, :focus-visible) > svg {
   opacity: 1;
 }
 .side-scroll {
@@ -122,19 +126,19 @@ time {
 .sidebar nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 .nav-item {
   position: relative;
   display: flex;
   isolation: isolate;
-  height: 36px;
+  height: 37px;
   color: var(--primary);
   width: 100%;
   padding: 0 11px;
   justify-content: flex-start;
   gap: 12px;
-  border-radius: 7px;
+  border-radius: 10px;
   text-align: left;
   font-size: 0.875rem;
   line-height: 1.3;
@@ -146,7 +150,9 @@ time {
 }
 .nav-item .nav-icon {
   color: var(--sub);
-  transition: color var(--speed);
+  transition:
+    color var(--speed),
+    transform 260ms var(--ease-spring);
 }
 .nav-item:hover .nav-icon {
   color: inherit;
@@ -154,29 +160,40 @@ time {
 .nav-item.selected,
 .nav-item.selected .nav-icon {
   color: var(--on);
-  font-weight: 620;
+  font-weight: 670;
+}
+.nav-item.selected .nav-icon {
+  color: var(--accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-motion='yes'] .nav-item:not(.selected):hover .nav-icon {
+    transform: translateX(1.5px) scale(1.07);
+  }
 }
 .nav-highlight {
   position: absolute;
   inset: 0;
-  background: var(--paper);
+  background: linear-gradient(104deg, var(--paper) 14%, var(--wash));
   box-shadow:
-    inset 0 0 0 1px var(--divider),
-    0 2px 3px #12375508;
-  border-radius: 8px;
+    inset 0 0 0 1px color-mix(in srgb, var(--tintborder) 80%, var(--paper)),
+    var(--shadow-sm);
+  border-radius: inherit;
+  pointer-events: none;
   z-index: -1;
 }
-.nav-highlight:before {
+.nav-highlight::before {
   content: '';
   position: absolute;
-  inset: 10px auto 10px 0;
+  inset: 25% auto 25% 0;
   width: 3px;
   border-radius: 2px;
-  background: var(--action);
+  background: linear-gradient(var(--bright), var(--action));
 }
 [data-theme='dark'] .nav-highlight {
-  background: var(--soft);
-  box-shadow: inset 0 0 0 1px var(--divider);
+  background: linear-gradient(104deg, var(--tint), var(--pale));
+  box-shadow:
+    inset 0 0 0 1px var(--tintborder),
+    var(--shadow-sm);
 }
 .nav-count {
   margin-left: auto;
@@ -195,7 +212,7 @@ time {
   min-width: 19px;
   padding: 0 5px;
   line-height: 18px;
-  border-radius: 6px;
+  border-radius: 10px;
   color: var(--action-fg);
   background: var(--action);
 }
@@ -208,9 +225,19 @@ time {
   height: 22px;
   width: 100%;
   color: var(--muted);
-  font-size: 0.71875rem;
+  font-size: 0.75rem;
   font-weight: 550;
   letter-spacing: 0.45px;
+}
+.side-title::after {
+  content: '';
+  height: 1px;
+  background: var(--divider);
+  flex: 1;
+  margin-left: 10px;
+}
+.compact .side-title::after {
+  display: none;
 }
 .nav-item:focus-visible {
   outline-offset: -2px;
@@ -226,7 +253,7 @@ time {
 }
 .compact .nav-label,
 .compact .nav-count,
-.compact .brand span,
+.compact .brand .brand-word,
 .compact .nav-item[aria-label='X 关注'] .nav-count {
   display: none;
 }
@@ -259,7 +286,7 @@ time {
 .titlebar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   padding-left: 14px;
   border-bottom: 1px solid var(--border);
@@ -267,9 +294,9 @@ time {
   z-index: 8;
 }
 .titlebar .icon-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
 }
 .titlebar .history-buttons {
   margin: 0 9px 0 0;
@@ -289,11 +316,11 @@ time {
   color: var(--muted);
   font-size: 0.8125rem;
   line-height: 1.4;
-  height: 32px;
-  background: var(--muted-bg);
-  border: 1px solid transparent;
+  height: 34px;
+  background: var(--quiet);
+  border: 1px solid var(--border);
   padding: 0 8px 0 10px;
-  border-radius: 7px;
+  border-radius: 10px;
 }
 .search-trigger {
   width: clamp(232px, 26vw, 416px);
@@ -302,9 +329,10 @@ time {
 .search-trigger:hover,
 .searchbox:focus-within,
 .searchbox.focused {
-  color: var(--sub);
-  border-color: var(--input-line);
-  background: var(--quiet);
+  color: var(--on);
+  border-color: var(--tintborder);
+  background: var(--paper);
+  box-shadow: 0 0 0 3px var(--wash);
 }
 .search-trigger.has-query {
   color: var(--primary);
@@ -318,9 +346,11 @@ time {
   flex: 1;
 }
 .searchbox kbd {
-  font-size: 10.5px;
-  padding: 0 5px;
-  line-height: 17px;
+  font-size: 11px;
+  padding: 0 6px;
+  line-height: 18px;
+  border-radius: 5px;
+  box-shadow: 0 1px 0 var(--border);
 }
 .search-panel {
   border-color: var(--border);
@@ -348,6 +378,16 @@ time {
 .search-panel [cmdk-item][data-selected='true'] {
   background: var(--pale);
   color: var(--on);
+}
+.search-panel [cmdk-item] > svg:first-child {
+  color: var(--muted);
+}
+.search-panel [cmdk-item][data-selected='true'] > svg:first-child {
+  color: var(--accent);
+}
+.search-panel [cmdk-group-heading] {
+  color: var(--sub);
+  font-weight: 640;
 }
 .search-panel .suggestions [cmdk-group-items] {
   display: flex;
@@ -379,7 +419,7 @@ time {
   padding: 0 10px;
   gap: 7px;
 }
-.refresh:hover:not(:disabled) {
+.refresh:hover:not(:disabled, [aria-busy='true']) {
   background: var(--muted-bg);
   color: var(--ink);
 }
@@ -393,6 +433,12 @@ time {
   scrollbar-gutter: stable;
   scroll-padding-top: 52px;
   container: body / inline-size;
+}
+/* Use the press itself for the outgoing fade, never a navigation delay. */
+:root[data-motion='yes'] .sidebar:has(.nav-item:not([aria-current]):active) ~ #news-body,
+:root[data-motion='yes'] .titlebar:has(.history-buttons button:enabled:active) ~ #news-body {
+  opacity: 0.86;
+  transition: opacity 65ms ease-out;
 }
 .frame {
   padding: 19px calc(var(--pad) - 7px) 48px var(--pad);
@@ -419,6 +465,9 @@ time {
   font-weight: 690;
 }
 @media (max-height: 800px) {
+  .sidebar nav {
+    gap: 2px;
+  }
   .brand {
     height: 54px;
   }

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { CalendarClock, ImageDown, Send } from 'lucide-react'
 import {
@@ -6,34 +6,35 @@ import {
   clock,
   dateKey,
   dateLabel,
-  digest,
   summaryOf,
+  teaser,
   titleOf,
   type Digest,
   type Edition
 } from '../shared/model'
-import { issueNumber, paperFrom } from '../shared/daily'
-import { Empty, ExportButton, Header, Info, Save, useDesk, usePageState, useReducedMotion } from './common'
+import { issueNumber } from '../shared/daily'
+import { EmptyFeed, ExportButton, Header, Info, Save, useDesk, usePageState } from './common'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { Button } from './controls'
-import { Daily } from './daily'
+import { Daily, IssueCover } from './daily'
 import { exportPaper } from './long-image'
 
-const slide = { duration: 0.31, ease: [0.32, 0.76, 0.23, 1] as const }
+const slide = { duration: 0.28, ease: [0.24, 0.8, 0.22, 1] as const }
 
 function EditionPanel({ type, children }: { type: Edition; children: ReactNode }) {
   const active = useIsPresent()
-  // Keep the outgoing panel in the same row until it slides out, without giving it focus or scroll height.
-  const edge = type === 'weekly' ? 'translateX(102%)' : 'translateX(-102%)'
+  // Only the cover folds in 3D. Long reports keep a short, flat transition.
+  const edge = type === 'weekly' ? 24 : -24
   return (
-    <TabsContent value={type} asChild forceMount>
+    <TabsContent value={type} asChild forceMount tabIndex={-1}>
       <motion.div
         className="edition-page"
+        data-edition={type}
         inert={!active}
         aria-hidden={!active}
-        initial={{ transform: edge }}
-        animate={{ transform: 'translateX(0%)' }}
-        exit={{ transform: edge }}
+        initial={{ opacity: 0, x: edge }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 0, x: edge, transition: { duration: 0.2, ease: 'easeOut' } }}
         transition={slide}
       >
         {children}
@@ -43,29 +44,13 @@ function EditionPanel({ type, children }: { type: Edition; children: ReactNode }
 }
 
 export function Brief() {
-  const { items, now, prefs, data, notify, run, share, go } = useDesk()
+  const { editions, prefs, animated, data, notify, run, share, go } = useDesk()
   const [type, setType] = usePageState<Edition>('edition', 'morning')
   const [progress, setProgress] = useState('')
   const [generating, setGenerating] = useState(false)
-  const reduce = useReducedMotion()
-  const animated = prefs.motion && !reduce
-  const { paper, week } = useMemo(
-    () =>
-      type === 'morning'
-        ? {
-            paper: paperFrom(
-              data.daily,
-              items,
-              now,
-              prefs,
-              new Set(data.sources.filter((s) => s.group === 'official').map((s) => s.id))
-            )
-          }
-        : { week: digest('weekly', items, now, prefs) },
-    [type, items, data.daily, now, prefs, data.sources]
-  )
+  const paper = type === 'morning' ? editions.morning() : undefined
   const busy = generating || !!data.dailyBusy
-  const has = !!(paper?.cards.length || week?.items.length)
+  const has = paper ? !!paper.cards.length : !!editions.weekly().items.length
   const save = async () => {
     if (!paper || !has || progress) return
     setProgress('排版中')
@@ -98,7 +83,7 @@ export function Brief() {
         className="edition-slider"
         aria-hidden="true"
         initial={false}
-        animate={{ transform: week ? 'translateX(100%)' : 'translateX(0%)' }}
+        animate={{ transform: paper ? 'translateX(0%)' : 'translateX(100%)' }}
         transition={animated ? slide : { duration: 0 }}
       />
       <TabsTrigger value="morning">每日早报</TabsTrigger>
@@ -108,7 +93,7 @@ export function Brief() {
   const body = paper ? (
     <Daily paper={paper} exporting={!!progress} busy={busy} setGenerating={setGenerating} />
   ) : (
-    <Weekly brief={week} />
+    <Weekly brief={editions.weekly()} />
   )
   return (
     <Tabs
@@ -124,7 +109,10 @@ export function Brief() {
           icon={<Send size={15} />}
           disabled={!has || (!!paper && busy)}
           onClick={() =>
-            share({ kind: type, label: paper ? '速览 AI 早报 · ' + dateLabel(paper.at) : week.headline })
+            share({
+              kind: type,
+              label: paper ? '速览 AI 早报 · ' + dateLabel(paper.at) : editions.weekly().headline
+            })
           }
         >
           发送到手机
@@ -153,7 +141,7 @@ export function Brief() {
             </EditionPanel>
           </AnimatePresence>
         ) : (
-          <TabsContent className="edition-page" key={type} value={type}>
+          <TabsContent className="edition-page" key={type} value={type} tabIndex={-1}>
             {body}
           </TabsContent>
         )}
@@ -164,22 +152,23 @@ export function Brief() {
 
 function Weekly({ brief }: { brief: Digest }) {
   const { now, data, read } = useDesk()
+  const lead = brief.items[0]
   const updated = data.lastSync || data.offlineSeed
   const stamp = updated
     ? (dateKey(updated) !== dateKey(now) ? dateLabel(updated) + ' ' : '') + clock(updated)
     : ''
   return (
     <>
-      <div className="brief-cover week">
-        <div>
-          <span>
-            {dateLabel(now, true)}
-            {stamp ? ' · ' + (data.lastSync ? '更新于 ' : '本地索引 ') + stamp : ''}
-          </span>
-          <h2>一周回顾</h2>
-          <p>过去 7 天 · {brief.items.length} 条精选报道</p>
-        </div>
-      </div>
+      <IssueCover
+        weekly
+        label={dateLabel(brief.start) + ' — ' + dateLabel(brief.end)}
+        title={lead ? teaser(titleOf(lead), 64) : '过去 7 天'}
+        details={[
+          brief.items.length + ' 条精选报道',
+          ...(stamp ? [(data.lastSync ? '更新于 ' : '本地索引 ') + stamp] : [])
+        ]}
+        open={lead ? () => read(lead, brief.items) : undefined}
+      />
       <div className="brief-list">
         {brief.items.map((s, i) => (
           <article className="brief-item" key={s.id}>
@@ -196,7 +185,7 @@ function Weekly({ brief }: { brief: Digest }) {
           </article>
         ))}
       </div>
-      {!brief.items.length && <Empty title="这个时段还没有报道" desc="试试每日早报，或刷新订阅源。" />}
+      {!brief.items.length && <EmptyFeed title="这个时段还没有报道" />}
     </>
   )
 }

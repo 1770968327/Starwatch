@@ -21,24 +21,36 @@ import {
   codexPaused,
   cloudPaused
 } from '../shared/model'
-import { officialX, priorityXIds } from '../shared/official'
+import { officialX, priorityX, priorityXIds } from '../shared/official'
+import { redditCommunities } from '../shared/channels'
+import { activeSearch, hnStories, redditStories, hnDiscussion } from './radar'
 import { linkOfficialUpdates } from '../shared/overview'
 import { fetchArticle } from './article'
-import { parseFeed, hash, clean } from './parse'
+import { parseFeed, hash, clean, channelAddress } from './parse'
 import { publicUrl, pool, request, publicError } from '../rules/http'
 import { NewsStore } from './store'
-import { geekIndex } from './sources'
+import { geekIndex, leiphoneIndex } from './sources'
 import { DailyEditor } from './daily'
 import { translate, checkModel, modelFailure, summaryMessages, recordSummary } from './language'
 import { codexFailure, type CodexRunner } from './codex'
 import { localSummary, type LocalTranslator } from './local-language'
 import { Notifier, type Sender } from './delivery'
 import { collectReplies } from './replies'
-import { accountOf, twitterFeed, readTimeline, PublicXIndex } from './twitter'
+import { accountOf, twitterFeed, readTimeline, PublicXIndex, indexTtl } from './twitter'
 import { FullText } from './fulltext'
 import { UsageLedger, UsageDenied, type ConfirmUsage } from './usage'
 import { protection } from '../shared/usage'
 
+type Scope = 'all' | 'scheduled' | 'due' | 'failed' | 'search'
+const minute = 60000
+export function dueSource(s: Source, p: Preferences, now: number) {
+  if (!s.enabled || !p.interval) return false
+  if (s.retryAt && s.error) return now >= s.retryAt
+  const age = now - (s.lastCheck || 0)
+  if (s.error) return age >= 10 * minute
+  if (s.searchTerm) return age >= 30 * minute
+  return p.fastPriority && priorityX(s) && age >= 10 * minute
+}
 type Hooks = {
   event: (s: Signal) => void
   version: string
@@ -88,7 +100,7 @@ export class NewsService {
     })
   }
   start() {
-    if (this.store.prefs().interval > 0) void this.refresh().catch(() => {})
+    if (this.store.prefs().interval > 0) void this.refresh('scheduled').catch(() => {})
     else void this.tick()
   }
   stop() {
@@ -100,6 +112,7 @@ export class NewsService {
     this.usage.stop()
   }
   async tick(now = Date.now()) {
+    if (this.stopped || this.pending || this.lastTick === Math.floor(now / minute)) return
     const pref = this.store.prefs()
     const lastAttempt = this.store.get<number>('lastAttempt', 0)
     const refreshForEdition =
@@ -107,7 +120,11 @@ export class NewsService {
       (dateKey(lastAttempt) !== dateKey(now) ||
         (clock(lastAttempt) < pref.morningAt && now - lastAttempt > 10 * 60000))
     if (pref.interval > 0 && (refreshForEdition || now - lastAttempt >= pref.interval * 60000)) {
-      await this.refresh()
+      await this.refresh('scheduled', now)
+      return
+    }
+    if (pref.interval && this.store.sources().some((s) => dueSource(s, pref, now))) {
+      await this.refresh('due', now)
       return
     }
     if (!this.sync && this.lastTick !== Math.floor(now / 60000)) await this.alerts(now)
@@ -187,7 +204,8 @@ export class NewsService {
       const handle = input.group === 'twitter' ? accountOf(input.url || '') : ''
       const url = publicUrl(handle ? 'https://x.com/' + handle : input.url?.trim() || '')
       url.hash = ''
-      const name = clean(input.name || '') || url.hostname
+      const channel = !handle && channelAddress(url)
+      const name = clean(input.name || '') || (channel && channel.slice(0, 32)) || url.hostname
       if (name.length > 32) throw Error('名称最多 32 个字符')
       if (sources.some((s) => s.url === url.href)) throw Error('此订阅源已存在')
       if (handle && sources.filter((s) => s.group === 'twitter').length >= 60)
@@ -259,22 +277,39 @@ export class NewsService {
     } else throw Error('不支持的操作')
     this.hooks.event({ kind: 'change' })
   }
-  refresh(): Promise<Progress> {
-    if (this.pending) return this.pending
-    this.pending = this.collect().finally(() => {
+  private scope?: Scope
+  refresh(scope: Scope = 'all', now = Date.now()): Promise<Progress> {
+    if (this.pending) {
+      if (this.scope === scope || this.scope === 'all') return this.pending
+      return this.pending.then(() => this.refresh(scope))
+    }
+    this.scope = scope
+    this.pending = this.collect(scope, now).finally(() => {
       this.pending = undefined
       this.sync = undefined
+      // Targeted refreshes do not advance lastAttempt. Clear both progress
+      // listeners even if the snapshot's sync value was undefined before and after.
+      this.hooks.event({ kind: 'sync' })
       // Publish the completed snapshot only after releasing the sync state.
       // Both scheduled and manual refreshes use this notification.
       this.hooks.event({ kind: 'change' })
     })
     return this.pending
   }
-  private async collect() {
-    const now = Date.now(),
-      sources = this.store.sources().filter((x) => x.enabled)
+  private async collect(scope: Scope, now: number) {
+    const pref = this.store.prefs()
+    const full = scope === 'all' || scope === 'scheduled'
+    const sources = this.store.sources().filter((s) => {
+      if (!s.enabled) return false
+      if (scope === 'due') return dueSource(s, pref, now)
+      if (scope === 'search') return !!s.searchTerm
+      if (scope === 'failed') return !!(s.error || s.partial || s.xPartial)
+      if (scope === 'scheduled' && ((s.retryAt || 0) > now || (s.searchTerm && !dueSource(s, pref, now))))
+        return false
+      return true
+    })
     const prev = this.store.get<number>('lastSync', 0)
-    this.store.set('lastAttempt', now)
+    if (full) this.store.set('lastAttempt', now)
     const added: Story[] = []
     const threads: Story[] = []
     const p: Progress = { done: 0, total: sources.length, failed: 0, added: 0 }
@@ -282,11 +317,21 @@ export class NewsService {
       this.sync = { ...p }
       this.hooks.event({ kind: 'sync', progress: this.sync })
     }
-    if (!sources.length) return p
+    if (!sources.length) {
+      if (full) await this.alerts(now)
+      return p
+    }
     const index = this.store.prefs().xPublicIndex ? new PublicXIndex((id) => this.store.story(id)) : undefined
     signal()
     const syncOne = async (original: Source) => {
       const s = { ...original }
+      if (this.stopped) return
+      if ((s.retryAt || 0) > now && /429|请求过于频繁|已限流/.test(s.error || '')) {
+        p.failed++
+        p.done++
+        signal()
+        return
+      }
       if (
         s.id.startsWith('reddit-') &&
         s.lastCheck &&
@@ -301,8 +346,45 @@ export class NewsService {
       const headers: Record<string, string> = {}
       if (s.etag) headers['If-None-Match'] = s.etag
       if (s.modified) headers['If-Modified-Since'] = s.modified
+      const ingest = (items: Story[]) => {
+        const inserted = this.store.transaction(() => this.store.ingest(items))
+        if (s.lastSuccess && prev) added.push(...inserted)
+        p.added += inserted.length
+        s.count = items.length
+      }
+      const community = redditCommunities.get(s.id)
+      s.partial = undefined
       try {
-        if (s.group === 'twitter') {
+        if (s.searchTerm) {
+          if (!this.store.prefs().searches.includes(s.searchTerm)) {
+            p.done++
+            signal()
+            return
+          }
+          const result = await activeSearch(s, this.fetch, now)
+          if (!this.store.prefs().searches.includes(s.searchTerm)) {
+            p.done++
+            signal()
+            return
+          }
+          s.route = result.route
+          s.partial = result.partial || undefined
+          ingest(result.items)
+        } else if (s.group === 'twitter') {
+          if (
+            scope !== 'all' &&
+            scope !== 'failed' &&
+            s.xIndexAt &&
+            !s.error &&
+            pref.xPublicIndex &&
+            now >= s.xIndexAt &&
+            now - s.xIndexAt < indexTtl(s)
+          ) {
+            p.cached = (p.cached || 0) + 1
+            p.done++
+            signal()
+            return
+          }
           const result = await readTimeline(s, this.fetch, now, index)
           if (result.cached) {
             p.cached = (p.cached || 0) + 1
@@ -317,12 +399,25 @@ export class NewsService {
           const inserted = this.store.transaction(() => this.store.ingest(fresh))
           s.xIndexAt = indexed ? now : undefined
           s.xPartial = result.partial
+          s.route = indexed ? 'X 预览' : 'X 主页'
           // A post may surface several refreshes late. Fence off only the initial backlog.
           const baseline = s.followedSince ?? s.lastSuccess ?? now
           s.followedSince = baseline
           if (s.lastSuccess && prev) added.push(...inserted.filter((item) => item.published >= baseline))
           p.added += inserted.length
           s.count = items.length
+        } else if (community && pref.redditDirect) {
+          try {
+            const items = await redditStories(s, community, this.fetch, now)
+            s.route = 'Reddit 直连'
+            ingest(items)
+          } catch (e) {
+            s.partial = 'Reddit · ' + publicError(e)
+            const res = await this.fetch(s.url, { timeout: 8500 })
+            s.route = 'HN 收录'
+            ingest(parseFeed(res.data.toString('utf8'), s, now))
+          }
+          s.etag = s.modified = undefined
         } else {
           const cap = s.id === 'codex' ? 10 * 1024 * 1024 : undefined
           let feed = s
@@ -330,15 +425,25 @@ export class NewsService {
           try {
             res = await this.fetch(s.url, { headers, cap, timeout: 10500 })
           } catch (e) {
-            if (s.id === 'geek' && s.group === 'media' && /^HTTP 403\b/.test(publicError(e))) {
+            if (
+              (s.id === 'geek' || s.id === 'leiphone') &&
+              s.group === 'media' &&
+              /^(HTTP 403\b|请求超时|网络连接失败|数据接收中断)/.test(publicError(e))
+            ) {
               // Keep conditional headers scoped to their original host.
-              feed = geekIndex
+              feed = s.id === 'geek' ? geekIndex : leiphoneIndex
               res = await this.fetch(feed.url, { timeout: 8500 }).catch((err) => {
-                throw Error('极客公园拒绝访问，Google 新闻也未能读取 · ' + publicError(err))
+                throw Error(s.name + '无法访问，Google 新闻也未能读取 · ' + publicError(err))
               })
-              if (res.code === 304) throw Error('Google 新闻未返回极客公园条目')
+              if (res.code === 304) throw Error('Google 新闻未返回' + s.name + '条目')
+            } else if (s.id === 'hn') {
+              const items = await hnStories(s, this.fetch, now)
+              if (!items.length) throw e
+              s.route = 'HN 搜索'
+              s.partial = 'RSS · ' + publicError(e)
+              ingest(items)
             } else {
-              if (!/请求超时|网络连接失败|数据接收中断/.test(publicError(e))) throw e
+              if (!/请求超时|网络连接失败|数据接收中断|HTTP 50[234]\b/.test(publicError(e))) throw e
               res = await this.fetch(s.url, {
                 headers: { ...headers, Connection: 'close' },
                 cap,
@@ -346,13 +451,11 @@ export class NewsService {
               })
             }
           }
-          if (res.code !== 304) {
+          if (res && res.code !== 304) {
             const items = parseFeed(res.data.toString('utf8'), feed, now)
-            const inserted = this.store.transaction(() => this.store.ingest(items))
-            if (s.lastSuccess && prev) added.push(...inserted)
-            p.added += inserted.length
-            s.count = items.length
-            s.googleNews = feed === geekIndex || undefined
+            ingest(items)
+            s.route = community ? 'HN 收录' : feed !== s ? 'Google 新闻' : '订阅源'
+            s.googleNews = feed !== s || undefined
             if (feed === s) {
               s.etag = res.etag
               s.modified = res.modified
@@ -361,8 +464,19 @@ export class NewsService {
         }
         s.lastSuccess = Date.now()
         s.error = ''
+        s.failures = 0
+        s.retryAt = undefined
       } catch (e) {
         s.error = publicError(e)
+        s.failures = (s.failures || 0) + 1
+        const wait = /429|已限流|请求过于频繁/.test(s.error)
+          ? community
+            ? 120
+            : 60
+          : /HTTP (401|403|404)/.test(s.error)
+            ? 120
+            : Math.min(120, (priorityX(s) ? 5 : 10) * 2 ** Math.min(5, s.failures - 1))
+        s.retryAt = Date.now() + wait * minute
         p.failed++
       }
       s.lastCheck = Date.now()
@@ -371,6 +485,7 @@ export class NewsService {
         this.store.setSource({
           ...s,
           enabled: latest.enabled,
+          xPriority: latest.xPriority,
           ...(latest.followedSince && latest.followedSince > (s.followedSince || 0)
             ? { followedSince: latest.followedSince }
             : {})
@@ -382,12 +497,23 @@ export class NewsService {
     }
     // An index lookup can require several requests. Keep other sources moving
     // while limiting public X reads to two accounts at once.
-    const social = sources.filter((s) => s.group === 'twitter')
+    const social = sources
+      .filter((s) => s.group === 'twitter')
+      .sort((a, b) => Number(priorityX(b)) - Number(priorityX(a)))
     const other = sources.filter((s) => s.group !== 'twitter')
-    await Promise.all([pool(social, 2, syncOne), pool(other, 6 - Math.min(2, social.length), syncOne)])
+    const search = other.filter((s) => s.searchTerm)
+    await Promise.all([
+      pool(social, 2, syncOne),
+      pool(
+        other.filter((s) => !s.searchTerm),
+        6 - Math.min(2, social.length) - (search.length ? 2 : 0),
+        syncOne
+      ),
+      pool(search, 1, syncOne)
+    ])
     const accounts = this.store.sources().filter((s) => s.group === 'twitter' && s.enabled)
     let extra = 0
-    if (accounts.length && !this.stopped) {
+    if (full && accounts.length && !this.stopped) {
       const replies = await collectReplies(
         this.store,
         this.fetch,
@@ -409,6 +535,7 @@ export class NewsService {
       }
     }
     const updated = p.total - p.failed - (p.cached || 0)
+    if (!updated && !extra && !this.stopped) void this.alerts(Date.now()).catch(() => {})
     if (updated > 0 || extra) {
       this.store.set('lastSync', Date.now())
       const recent = this.store.get<string[]>('recent', [])
@@ -424,7 +551,7 @@ export class NewsService {
     }
     if (updated > 0 || extra) {
       void this.alerts(Date.now()).catch(() => {})
-      if (!added.length) return p
+      if (!added.length || !full) return p
       const newIds = new Set(added.map((s) => s.id))
       const candidates = this.news().filter(
         (s) => newIds.has(s.id) && !s.related.some((other) => !!other.translated || !newIds.has(other.id))
@@ -684,6 +811,16 @@ export class NewsService {
   }
   async detail(id: string, force = false): Promise<Article> {
     const story = this.get(id)
+    if (
+      story.source.startsWith('rss-') &&
+      /^https:\/\/(?:t\.me\/\w+\/\d+|bsky\.app\/profile\/[\w.:-]+\/post\/[\w-]+)$/.test(story.url)
+    ) {
+      return {
+        kind: 'post',
+        blocks: [{ type: 'p', text: story.summary || story.title }],
+        note: '公开频道文字预览，媒体和完整内容请查看原帖。'
+      }
+    }
     if (story.source.startsWith('x-') && !story.xArticle) {
       const cut = /(?:…|\.{3})\s*(?:show more)?$/i.test(story.summary)
       return {
@@ -724,6 +861,13 @@ export class NewsService {
         }
       }
       let reason = ''
+      if (story.source === 'hn' || story.source.startsWith('rss-search-')) {
+        const discussion = await hnDiscussion(story, this.fetch).catch(() => undefined)
+        if (discussion) {
+          if (this.store.story(id)?.title === story.title) this.store.setArticle(id, discussion)
+          return discussion
+        }
+      }
       try {
         const page = await fetchArticle(story, this.fetch)
         if (page) {

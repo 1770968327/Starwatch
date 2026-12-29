@@ -32,6 +32,7 @@ pub struct Config {
 type Answer = oneshot::Sender<Result<Value, String>>;
 enum Action {
     Start,
+    Snapshot(oneshot::Sender<Result<String, String>>),
     Call(String, Value, Answer),
     Done(u32, String),
     Stop(Value),
@@ -64,6 +65,13 @@ impl Engine {
     pub fn start(&self) {
         let _ = self.tx.send(Action::Start);
     }
+    pub async fn snapshot_json(&self) -> Result<String, String> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(Action::Snapshot(tx))
+            .map_err(|_| "引擎已关闭")?;
+        rx.await.map_err(|_| "请求已结束")?
+    }
     pub async fn request(&self, op: String, args: Value) -> Result<Value, String> {
         if !args.is_array()
             || args.as_array().unwrap().len() > 8
@@ -71,6 +79,10 @@ impl Engine {
             || args.to_string().len() > 4 * 1024 * 1024
         {
             return Err("无效请求".into());
+        }
+        if op == "snapshot" {
+            return serde_json::from_str(&self.snapshot_json().await?)
+                .map_err(|_| "无法读取新闻列表".to_owned());
         }
         let (tx, rx) = oneshot::channel();
         self.tx
@@ -312,6 +324,7 @@ fn run(
     ready
         .send(Ok(serde_json::from_str(&bounds)?))
         .map_err(|_| anyhow!("引擎未启动"))?;
+    let mut entries = storage::EntryCache::default();
     let mut active = false;
     let mut next = Instant::now() + Duration::from_secs(30);
     let mut id = 0u32;
@@ -339,7 +352,7 @@ fn run(
                         g.get::<_, Function>("start")?.call::<_, ()>(())?
                     }
                 }
-                Action::Call(op, _, answer) if op == "snapshot" => {
+                Action::Snapshot(answer) => {
                     // Only the packaged rules supply this query. Never accept SQL from a window.
                     let query: String = g.get("entryQuery")?;
                     let meta = g
@@ -348,7 +361,8 @@ fn run(
                         .catch(&c)
                         .map_err(|_| "无法读取新闻设置".to_owned());
                     let _ = answer.send(meta.and_then(|raw| {
-                        storage::snapshot(&db, &query, &raw)
+                        entries
+                            .snapshot(&db, &query, &raw)
                             .map_err(|_| "无法读取新闻列表".to_owned())
                     }));
                 }

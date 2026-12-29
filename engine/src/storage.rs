@@ -5,7 +5,7 @@ use rusqlite::{
     types::{Value as Sql, ValueRef},
     Connection, OpenFlags, OptionalExtension,
 };
-use serde_json::{json, Value};
+use serde_json::{json, value::RawValue, Value};
 use std::{fs, path::Path, ptr, time::Duration};
 use windows_sys::Win32::{
     Foundation::LocalFree,
@@ -140,13 +140,56 @@ pub fn open(dir: &Path, legacy: Option<&Path>) -> Result<Connection> {
     Ok(db)
 }
 
-/// Equivalent to fromRow in store.ts. Read directly into the outgoing snapshot,
-/// without converting each payload into an escaped JSON string and back.
-pub fn snapshot(db: &Connection, sql: &str, metadata: &str) -> Result<Value> {
-    let mut result: Value = serde_json::from_str(metadata)?;
+/// A single validated JSON array per database owner. SQLite's change count
+/// covers this connection and data_version covers commits on other connections.
+#[derive(Default)]
+pub struct EntryCache {
+    rows: Option<(u64, i64, Box<RawValue>)>,
+}
+
+#[derive(serde::Serialize)]
+struct Snapshot<'a> {
+    #[serde(flatten)]
+    metadata: serde_json::Map<String, Value>,
+    entries: &'a RawValue,
+}
+
+impl EntryCache {
+    pub fn snapshot(&mut self, db: &Connection, sql: &str, metadata: &str) -> Result<String> {
+        let mut metadata: serde_json::Map<String, Value> = serde_json::from_str(metadata)?;
+        metadata.remove("entries");
+        let changes = db.total_changes();
+        let version = db.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))?;
+        // A rolled-back write must never leave uncommitted rows in the cache.
+        if db.is_autocommit() {
+            if let Some((count, stamp, entries)) = &self.rows {
+                if changes == *count && version == *stamp {
+                    return Ok(serde_json::to_string(&Snapshot { metadata, entries })?);
+                }
+            }
+        }
+        self.rows = None;
+        let entries = read_entries(db, sql)?;
+        let result = serde_json::to_string(&Snapshot {
+            metadata,
+            entries: &entries,
+        })?;
+        if db.is_autocommit() && entries.get().len() <= 16 * 1024 * 1024 {
+            self.rows = Some((changes, version, entries));
+        }
+        Ok(result)
+    }
+}
+
+/// Match fromRow in store.ts. Serialize one story at a time to avoid keeping
+/// thousands of parsed object trees alive alongside the response buffer.
+fn read_entries(db: &Connection, sql: &str) -> Result<Box<RawValue>> {
+    use serde::ser::{SerializeSeq, Serializer};
     let mut stmt = db.prepare_cached(sql)?;
     let mut rows = stmt.query([])?;
-    let mut stories = Vec::with_capacity(3200);
+    let mut bytes = Vec::with_capacity(256 * 1024);
+    let mut writer = serde_json::Serializer::new(&mut bytes);
+    let mut stories = writer.serialize_seq(None)?;
     while let Some(row) = rows.next()? {
         let mut item: serde_json::Map<String, Value> =
             serde_json::from_str(row.get_ref(0)?.as_str()?)?;
@@ -162,10 +205,10 @@ pub fn snapshot(db: &Connection, sql: &str, metadata: &str) -> Result<Value> {
                 item.extend(language);
             }
         }
-        stories.push(Value::Object(item));
+        stories.serialize_element(&item)?;
     }
-    result["entries"] = Value::Array(stories);
-    Ok(result)
+    stories.end()?;
+    Ok(RawValue::from_string(String::from_utf8(bytes)?)?)
 }
 
 fn bind(v: &Value) -> Result<Sql> {
@@ -244,6 +287,47 @@ pub fn query(db: &Connection, op: &str, param: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn snapshot_reuses_only_committed_entries_and_keeps_metadata_live() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("entries.sqlite");
+        let db = Connection::open(&path)?;
+        let external = Connection::open(&path)?;
+        db.execute_batch("CREATE TABLE items(payload,firstSeen,readAt,savedAt,openedAt,language)")?;
+        let payload = json!({"id":"一", "title":"图片 \"样例\"\n<内容>", "readAt":99});
+        let translation = json!({"translated":"本机翻译", "synopsis":null});
+        db.execute(
+            "INSERT INTO items VALUES (?,1,0,0,0,?)",
+            params![payload.to_string(), translation.to_string()],
+        )?;
+        let mut cache = EntryCache::default();
+        let sql = "SELECT * FROM items";
+        let mut read = |progress| -> Result<Value> {
+            let meta = json!({"entries":[],"sync":{"done":progress},"prefs":{"theme":"dark"}});
+            let text = cache.snapshot(&db, sql, &meta.to_string())?;
+            Ok(serde_json::from_str(&text)?)
+        };
+        let first = read(1)?;
+        assert_eq!(first["entries"][0]["title"], payload["title"]);
+        assert_eq!(first["entries"][0]["translated"], "本机翻译");
+        assert_eq!(first["entries"][0]["readAt"], 0);
+        assert_eq!(read(2)?["sync"]["done"], 2);
+        db.execute_batch("UPDATE items SET savedAt=3")?;
+        assert_eq!(read(3)?["entries"][0]["savedAt"], 3);
+        db.execute_batch("BEGIN;UPDATE items SET readAt=4")?;
+        assert_eq!(read(4)?["entries"][0]["readAt"], 4);
+        db.execute_batch("ROLLBACK")?;
+        assert_eq!(read(5)?["entries"][0]["readAt"], 0);
+        external.execute_batch("UPDATE items SET language=NULL,openedAt=6")?;
+        let changed = read(6)?;
+        assert_eq!(changed["entries"][0]["openedAt"], 6);
+        assert!(changed["entries"][0].get("translated").is_none());
+        db.execute_batch("UPDATE items SET payload='invalid'")?;
+        assert!(read(7).is_err());
+        db.execute_batch("DELETE FROM items")?;
+        assert_eq!(read(8)?["entries"], json!([]));
+        Ok(())
+    }
     #[test]
     fn import_is_one_time_and_preserves_legacy() -> Result<()> {
         let root = tempfile::tempdir()?;

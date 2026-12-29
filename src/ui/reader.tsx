@@ -1,8 +1,7 @@
 import { ReaderFontMenu } from './typography'
-import { useState, useEffect, useRef, useMemo } from 'react'
-import { Tooltip } from './controls'
+import { memo, useState, useEffect, useLayoutEffect, useRef, useMemo, useSyncExternalStore } from 'react'
+import { Popover, Tooltip } from './controls'
 import { ReaderSurface, FigureViewer } from './reader-surface'
-import { motion } from 'motion/react'
 import {
   ArrowLeft,
   ArrowUp,
@@ -41,7 +40,6 @@ import {
   TopicTag,
   WindowControls,
   cx,
-  fade,
   useDesk
 } from './common'
 import { PublisherAction } from './quality'
@@ -50,22 +48,6 @@ function InlineImage({ id, index, alt }: { id: string; index: number; alt: strin
   const container = useRef<HTMLDivElement>(null)
   const [src, setSrc] = useState<string | null>(null)
   const [zoom, setZoom] = useState(false)
-  useEffect(() => {
-    if (!zoom) return
-    // Escape closes only the foreground picture. Do not let it reach the article drawer.
-    function guard(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      setZoom(false)
-    }
-    const reader = container.current?.closest<HTMLElement>('.reader-scroll')
-    window.addEventListener('keydown', guard, true)
-    return () => {
-      window.removeEventListener('keydown', guard, true)
-      if (reader?.isConnected) reader.focus({ preventScroll: true })
-    }
-  }, [zoom])
   useEffect(() => {
     let active = true
     const observer = new IntersectionObserver(
@@ -119,7 +101,11 @@ function DataTable({ text, original }: { text: string; original?: string }) {
                 return (
                   <Cell key={j} scope={i === 0 ? 'col' : undefined}>
                     {cell.trim()}
-                    {!!en && en !== cell.trim() && <span className="parallel-text">{en}</span>}
+                    {!!en && en !== cell.trim() && (
+                      <span className="parallel-text" lang="en">
+                        {en}
+                      </span>
+                    )}
                   </Cell>
                 )
               })}
@@ -130,18 +116,19 @@ function DataTable({ text, original }: { text: string; original?: string }) {
     </div>
   )
 }
-function Body({
-  item,
+const Body = memo(function Body({
+  id,
+  images,
   doc,
   texts,
   both
 }: {
-  item: Cluster
+  id: string
+  images: boolean
   doc: Article
   texts?: (string | null)[]
   both: boolean
 }) {
-  const { prefs } = useDesk()
   const blocks = doc.blocks
   return (
     <article className="article-prose" aria-label="文章内容">
@@ -152,12 +139,16 @@ function Body({
         const content = (
           <>
             {text}
-            {original && <span className="parallel-text">{original}</span>}
+            {original && (
+              <span className="parallel-text" lang="en">
+                {original}
+              </span>
+            )}
           </>
         )
-        const key = item.id + '-' + index
+        const key = id + '-' + index
         if (type === 'image')
-          return prefs.images ? <InlineImage key={key} id={item.id} index={index} alt={text} /> : null
+          return images ? <InlineImage key={key} id={id} index={index} alt={text} /> : null
         if (type === 'heading' || type === 'subheading')
           return (
             <h3 id={'section-' + index} key={key} className={type}>
@@ -180,17 +171,30 @@ function Body({
       })}
     </article>
   )
+})
+
+const narrow = matchMedia('(max-width: 1240px)')
+function observeWidth(onChange: () => void) {
+  narrow.addEventListener('change', onChange)
+  return () => narrow.removeEventListener('change', onChange)
+}
+function headingOffset(pane: HTMLElement) {
+  return (pane.querySelector<HTMLElement>('.full-bar')?.offsetHeight ?? 0) + 22
 }
 
 export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[]; close: () => void }) {
-  const { read, go, run, search, prefs, notify, data, update, reload, bookmark } = useDesk()
+  const { read, go, run, search, prefs, notify, data, update, reload, bookmark, animated: smooth } = useDesk()
   const [result, setResult] = useState<{ id: string; doc: Article } | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [showAI, setShowAI] = useState(true)
   const [indexVisible, setIndexVisible] = useState(true)
-  const [progress, setProgress] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const compact = useSyncExternalStore(observeWidth, () => narrow.matches)
+  const meter = useRef<HTMLDivElement>(null)
+  const percent = useRef<HTMLSpanElement>(null)
+  const toc = useRef<HTMLElement>(null)
   const [section, setSection] = useState<number>()
   const scroll = useRef<HTMLDivElement>(null)
   const activeId = useRef(s?.id)
@@ -203,6 +207,17 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
   )
   const exact = s ? queue.findIndex((t) => t.id === s.id) : -1
   const i = exact >= 0 ? exact : s ? queue.findIndex((t) => t.event === s.event) : -1
+  const previous = useRef<number>(-1)
+  useLayoutEffect(() => {
+    const el = scroll.current
+    const from = previous.current
+    previous.current = i
+    if (!el) return
+    el.scrollTop = 0
+    const heading = el.querySelector<HTMLElement>('.reader-heading')
+    if (heading && from >= 0 && i >= 0 && from !== i) heading.dataset.turn = from < i ? 'next' : 'previous'
+  }, [s?.id])
+  useEffect(() => setMenuOpen(false), [compact, s?.id])
   const twitter = s?.source.startsWith('x-')
   const issue = s?.source === 'github-picks'
   const translated = s?.translated
@@ -249,34 +264,70 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
     forceId.current = s.id
     setRefresh((k) => k + 1)
   }
-  function position() {
+  // Read all geometry once per frame. Only a section change needs to render
+  // the reader again; the progress line and its number are local DOM updates.
+  useLayoutEffect(() => {
     const el = scroll.current
-    if (!el) return
-    const end = el.scrollHeight - el.clientHeight
-    setProgress(end > 1 ? Math.min(100, Math.round((100 * el.scrollTop) / end)) : 100)
-    if (contents.length < 2) return
-    const threshold = el.getBoundingClientRect().top + 98
-    let left = 0,
-      right = contents.length
-    while (left < right) {
-      const mid = Math.floor((left + right) / 2)
-      const h = document.getElementById('section-' + contents[mid].index)
-      if (h && h.getBoundingClientRect().top <= threshold) left = mid + 1
-      else right = mid
+    if (!el || !current) return
+    let frame = 0
+    const updatePosition = () => {
+      frame = 0
+      const end = el.scrollHeight - el.clientHeight
+      const ratio = end > 1 ? Math.min(1, Math.max(0, el.scrollTop / end)) : 1
+      if (contents.length > 1) {
+        const threshold = el.getBoundingClientRect().top + headingOffset(el) + 8
+        let left = 0,
+          right = contents.length
+        while (left < right) {
+          const mid = Math.floor((left + right) / 2)
+          const h = document.getElementById('section-' + contents[mid].index)
+          if (h && h.getBoundingClientRect().top <= threshold) left = mid + 1
+          else right = mid
+        }
+        setSection(end > 1 && el.scrollTop >= end - 2 ? contents.at(-1)?.index : contents[left - 1]?.index)
+      }
+      const value = String(Math.round(ratio * 100))
+      if (meter.current) {
+        meter.current.style.transform = 'scaleX(' + ratio + ')'
+        if (meter.current.getAttribute('aria-valuenow') !== value)
+          meter.current.setAttribute('aria-valuenow', value)
+      }
+      if (percent.current && percent.current.textContent !== value + '%')
+        percent.current.textContent = value + '%'
     }
-    setSection(end > 1 && el.scrollTop >= end - 2 ? contents.at(-1)?.index : contents[left - 1]?.index)
-  }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(updatePosition)
+    }
+    updatePosition()
+    const observer = new ResizeObserver(schedule)
+    observer.observe(el)
+    if (el.firstElementChild) observer.observe(el.firstElementChild)
+    el.addEventListener('scroll', schedule, { passive: true })
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('scroll', schedule)
+      cancelAnimationFrame(frame)
+    }
+  }, [current, contents])
   useEffect(() => {
-    if (!indexVisible || section === undefined || window.innerWidth <= 1240) return
-    const item = scroll.current?.querySelector<HTMLElement>('.reader-index [aria-current]')
-    const menu = item?.parentElement
-    if (!item || !menu) return
-    const y = item.offsetTop
-    if (y < menu.scrollTop || y + item.offsetHeight > menu.scrollTop + menu.clientHeight)
-      menu.scrollTop = Math.max(0, y - menu.clientHeight / 3)
-  }, [section, indexVisible, full.mode])
+    if (section === undefined || (compact ? !menuOpen : !indexVisible)) return
+    // The popover is mounted in a portal. Wait for placement and autofocus
+    // before measuring the space left below its sticky heading.
+    const frame = requestAnimationFrame(() => {
+      const menu = toc.current
+      const item = menu?.querySelector<HTMLElement>('[aria-current]')
+      if (!item || !menu) return
+      if (compact && document.activeElement === menu.querySelector('button'))
+        item.focus({ preventScroll: true })
+      const y = item.offsetTop
+      const head = menu.firstElementChild?.clientHeight || 0
+      if (y < menu.scrollTop + head || y + item.offsetHeight > menu.scrollTop + menu.clientHeight)
+        menu.scrollTop = Math.max(0, y - menu.clientHeight / 3)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [section, indexVisible, menuOpen, compact, full.mode])
   function toTop() {
-    scroll.current?.scrollTo({ top: 0, behavior: prefs.motion ? 'smooth' : 'instant' })
+    scroll.current?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'instant' })
   }
   useEffect(() => {
     if (!s) return
@@ -299,7 +350,7 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
       if (key === 'escape') close()
       else if (key === 'j' && i >= 0 && queue[i + 1]) read(queue[i + 1])
       else if (key === 'k' && i > 0) read(queue[i - 1])
-      else if (key === 's') bookmark(s)
+      else if (key === 's') bookmark(s, document.querySelector<HTMLElement>('.reader-top .save') ?? undefined)
       else if (['pageup', 'pagedown', 'home', 'end'].includes(key)) {
         const el = scroll.current
         if (el)
@@ -327,11 +378,9 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
     forceId.current = ''
     if (!force) {
       setShowAI(true)
-      setProgress(0)
       setSection(undefined)
       setResult(null)
     }
-    if (scroll.current && !force) scroll.current.scrollTop = 0
     setLoading(true)
     window.tide
       .detail(id, force)
@@ -356,15 +405,6 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
       active = false
     }
   }, [s?.id, refresh])
-  useEffect(() => {
-    const el = scroll.current
-    if (!el || !current) return
-    position()
-    const observer = new ResizeObserver(position)
-    observer.observe(el)
-    if (el.firstElementChild) observer.observe(el.firstElementChild)
-    return () => observer.disconnect()
-  }, [current])
   async function make(mode: TranslationMode = 'auto') {
     if (!s || busy) return
     setBusy(true)
@@ -391,6 +431,34 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
         post: 'X 帖文与讨论'
       }[current.kind]
     : '正在读取正文'
+  const index = contents.length > 1 && (
+    <nav className="reader-index" aria-label="文章目录" ref={toc}>
+      <strong>
+        文章目录 <span>{contents.length}</span>
+      </strong>
+      {contents.map((h) => (
+        <button
+          key={h.index}
+          title={h.text}
+          data-level={h.type}
+          aria-current={section === h.index ? 'location' : undefined}
+          onClick={() => {
+            if (compact) setMenuOpen(false)
+            const pane = scroll.current
+            const heading = document.getElementById('section-' + h.index)
+            if (!pane || !heading) return
+            const offset = heading.getBoundingClientRect().top - pane.getBoundingClientRect().top
+            pane.scrollTo({
+              top: pane.scrollTop + offset - headingOffset(pane),
+              behavior: smooth ? 'smooth' : 'instant'
+            })
+          }}
+        >
+          {h.text}
+        </button>
+      ))}
+    </nav>
+  )
   return (
     <ReaderSurface open={open} close={close}>
       {s && (
@@ -417,96 +485,96 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
                 <span className="divider" />
               </>
             )}
-            {contents.length > 1 && (
-              <IconBtn
-                label={indexVisible ? '收起目录' : '展开目录'}
-                onClick={() => setIndexVisible((v) => !v)}
-              >
-                <List size={17} />
-              </IconBtn>
-            )}
+            {index &&
+              (compact ? (
+                <Popover open={menuOpen} onOpenChange={setMenuOpen} content={index}>
+                  <button
+                    type="button"
+                    className={cx('icon-btn', menuOpen && 'active')}
+                    title="文章目录"
+                    aria-label={menuOpen ? '收起目录' : '展开目录'}
+                  >
+                    <List size={17} />
+                  </button>
+                </Popover>
+              ) : (
+                <IconBtn
+                  label={indexVisible ? '收起目录' : '展开目录'}
+                  aria-expanded={indexVisible}
+                  className={cx(indexVisible && 'active')}
+                  onClick={() => setIndexVisible((v) => !v)}
+                >
+                  <List size={17} />
+                </IconBtn>
+              ))}
             <ReaderFontMenu />
             <Save s={s} />
             <span className="divider" />
             <WindowControls />
-            <div className="read-progress" style={{ width: (loading && !current ? 0 : progress) + '%' }} />
+            {current && (
+              <div className="read-progress" role="progressbar" aria-label="阅读进度" ref={meter} />
+            )}
           </header>
-          <div className="reader-scroll" tabIndex={0} ref={scroll} onScroll={position}>
-            <motion.div key={s.id} {...fade} className="reader-column">
-              {contents.length > 1 && indexVisible && (
-                <aside className="reader-index">
-                  <strong>文章目录</strong>
-                  {contents.map((h) => (
-                    <button
-                      key={h.index}
-                      title={h.text}
-                      aria-current={section === h.index ? 'location' : undefined}
-                      onClick={() =>
-                        document
-                          .getElementById('section-' + h.index)
-                          ?.scrollIntoView({ behavior: prefs.motion ? 'smooth' : 'instant' })
-                      }
-                    >
-                      {h.text}
+          <div className="reader-scroll" tabIndex={0} ref={scroll} aria-label="阅读正文">
+            <div key={s.id} className="reader-column">
+              {!compact && indexVisible && index}
+              <div className="reader-heading">
+                <div className="reader-meta">
+                  {twitter ? (
+                    <button className="link" onClick={() => void run(() => window.tide.profile(s.source))}>
+                      <ArrowUpRight size={15} />
+                      作者主页
                     </button>
-                  ))}
-                </aside>
-              )}
-              <div className="reader-meta">
-                {twitter ? (
-                  <button className="link" onClick={() => void run(() => window.tide.profile(s.source))}>
-                    <ArrowUpRight size={15} />
-                    作者主页
-                  </button>
-                ) : (
-                  <TopicTag text={s.topic} />
-                )}
-                <time>
-                  {dateLabel(s.published)} {s.precision === 'day' ? '' : clock(s.published)}
-                  {s.precision === 'unknown' ? ' 收录' : ''}
-                </time>
-                {length > 0 && (
-                  <span className="reading-time">
-                    <BookOpen size={14} />
-                    {length.toLocaleString('zh-CN')} 字符 · 约{' '}
-                    {Math.max(1, Math.round(length / (s.lang === 'zh' ? 420 : 1150)))} 分钟
-                  </span>
-                )}
-                {isCompanyX(s.source) && (
-                  <span className="official-label x-priority">
-                    {officialX(s.source) ? '官方 X · 最高优先级' : '官方 X'}
-                  </span>
-                )}
-                {!twitter && (
-                  <Tooltip title={s.reasons.join(' · ') + '。分数只用于排序，不代表可信度。'}>
-                    <span className="score">
-                      重要度 {s.score}
-                      <CircleHelp size={13} />
+                  ) : (
+                    <TopicTag text={s.topic} />
+                  )}
+                  <time>
+                    {dateLabel(s.published)} {s.precision === 'day' ? '' : clock(s.published)}
+                    {s.precision === 'unknown' ? ' 收录' : ''}
+                  </time>
+                  {length > 0 && (
+                    <span className="reading-time">
+                      <BookOpen size={14} />
+                      {length.toLocaleString('zh-CN')} 字符 · 约{' '}
+                      {Math.max(1, Math.round(length / (s.lang === 'zh' ? 420 : 1150)))} 分钟
                     </span>
-                  </Tooltip>
-                )}
-              </div>
-              <h2>
-                {twitter && !s.xArticle
-                  ? s.sourceName + ' 的帖文'
-                  : full.title || (full.started ? s.title : titleOf(s))}
-              </h2>
-              {((full.mode === 'both' && full.title) ||
-                (!full.started && translated && translated !== s.title && !twitter)) && (
-                <p className="original-title">{s.title}</p>
-              )}
-              <div className="reader-byline">
-                <div className="chips reader-tags">
-                  {s.tags.map((t) => (
-                    <button key={t} onClick={() => search(t)}>
-                      # {t}
-                    </button>
-                  ))}
+                  )}
+                  {isCompanyX(s.source) && (
+                    <span className="official-label x-priority">
+                      {officialX(s.source) ? '官方 X · 最高优先级' : '官方 X'}
+                    </span>
+                  )}
+                  {!twitter && (
+                    <Tooltip title={s.reasons.join(' · ') + '。分数只用于排序，不代表可信度。'}>
+                      <span className="score">
+                        重要度 {s.score}
+                        <CircleHelp size={13} />
+                      </span>
+                    </Tooltip>
+                  )}
                 </div>
-                <PublisherAction s={s} />
+                <h2 aria-live="polite">
+                  {twitter && !s.xArticle
+                    ? s.sourceName + ' 的帖文'
+                    : full.title || (full.started ? s.title : titleOf(s))}
+                </h2>
+                {((full.mode === 'both' && full.title) ||
+                  (!full.started && translated && translated !== s.title && !twitter)) && (
+                  <p className="original-title">{s.title}</p>
+                )}
+                <div className="reader-byline">
+                  <div className="chips reader-tags">
+                    {s.tags.map((t) => (
+                      <button key={t} onClick={() => search(t)}>
+                        # {t}
+                      </button>
+                    ))}
+                  </div>
+                  <PublisherAction s={s} />
+                </div>
               </div>
               {translated && showAI && (
-                <section className="reader-ai" aria-live="polite">
+                <section className="reader-ai" id="reader-summary" aria-live="polite">
                   <div className="split">
                     <h3>
                       <Sparkles size={15} />
@@ -568,7 +636,12 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
                     </IconBtn>
                   )}
                   {translated ? (
-                    <button className="link" onClick={() => setShowAI((v) => !v)}>
+                    <button
+                      className="link"
+                      aria-expanded={showAI}
+                      aria-controls={showAI ? 'reader-summary' : undefined}
+                      onClick={() => setShowAI((v) => !v)}
+                    >
                       {showAI ? '收起摘要' : '查看中文摘要'}
                     </button>
                   ) : (
@@ -587,6 +660,7 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
                         className={full.visible ? 'link body-summary-link' : 'ai-action'}
                         onClick={() => void make()}
                         disabled={busy}
+                        aria-busy={busy}
                         title={
                           canUseCloud
                             ? '通过 ' +
@@ -626,7 +700,8 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
               {current && (
                 <Body
                   key={s.id + '-' + (current.fetched || 0)}
-                  item={s}
+                  id={s.id}
+                  images={prefs.images}
                   doc={current}
                   texts={full.texts}
                   both={full.mode === 'both'}
@@ -666,7 +741,7 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
                   </div>
                 </div>
               )}
-            </motion.div>
+            </div>
           </div>
           <footer className="reader-bottom">
             <Copy value={s.url} />
@@ -674,7 +749,8 @@ export function Reader({ s, queue, close }: { s: Cluster | null; queue: Story[];
             <div className="spacer" />
             {!!current && (
               <button className="reading-percent" onClick={toTop} aria-label="回到顶部">
-                {progress}% <ArrowUp size={15} />
+                <span ref={percent} />
+                <ArrowUp size={15} />
               </button>
             )}
             <ReadOriginal s={s} />

@@ -1,10 +1,56 @@
-import { useEffect, useState } from 'react'
-import { ArrowUp, ArrowUpRight, Clock3, List, RefreshCw, Sparkles } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import {
+  ArrowRight,
+  ArrowUp,
+  ArrowUpRight,
+  ChevronDown,
+  Clock3,
+  List,
+  RefreshCw,
+  Sparkles
+} from 'lucide-react'
 import { dateLabel, clock, teaser } from '../shared/model'
 import { Breakdown } from './daily-sources'
+import { InlineTranslation } from './inline-translation'
 import { two, issueNumber, type Card, type Paper, originalText } from '../shared/daily'
-import { Empty, SourceIcon, Save, Photo, useDesk } from './common'
+import { EmptyFeed, SourceIcon, Save, Photo, useDesk, usePageState } from './common'
 import { Button, Switch } from './controls'
+
+export function IssueCover({
+  weekly,
+  label,
+  title,
+  details,
+  open
+}: {
+  weekly?: boolean
+  label: string
+  title: string
+  details: string[]
+  open?: () => void
+}) {
+  return (
+    <div className="issue-deck">
+      <section className={weekly ? 'paper-cover brief-cover week' : 'paper-cover'}>
+        <div className="paper-folio">
+          <b>{weekly ? '一周回顾' : '速览 AI 早报'}</b>
+          <span>{label}</span>
+        </div>
+        <h2>{title}</h2>
+        <div className="paper-date">
+          {details.map((detail) => (
+            <span key={detail}>{detail}</span>
+          ))}
+          {open && (
+            <button type="button" className="paper-open" onClick={open}>
+              阅读头条 <ArrowRight size={15} aria-hidden />
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  )
+}
 
 function Text({ card: c }: { card: Card }) {
   const start = c.mark ? c.body.indexOf(c.mark) : -1
@@ -21,45 +67,49 @@ function EvidenceBlock({ card, open }: { card: Card; open: () => void }) {
   const s = card.story
   const post = s.source.startsWith('x-')
   const excerpt = card.original || (card.body === s.summary && !post ? s.title : originalText(s))
+  const quote = teaser(excerpt || s.title, post ? 840 : 560)
   return (
-    <button
-      className="paper-proof"
-      onClick={open}
-      aria-label={'阅读来源 · ' + s.sourceName + ' · ' + card.title}
-    >
-      <span className="proof-copy">
-        <span className="proof-source">
-          <SourceIcon id={s.source} name={s.sourceName} size={18} />
-          <strong>{s.sourceName}</strong>
-          <span>
-            {s.xReply ? '本人回复 · ' : post ? '原帖 · ' : ''}
-            {s.lang === 'en' ? '英文原文' : '中文原文'} · {dateLabel(s.published)} {clock(s.published)}
+    <>
+      <button
+        className="paper-proof"
+        onClick={open}
+        aria-label={'阅读来源 · ' + s.sourceName + ' · ' + card.title}
+      >
+        <span className="proof-copy">
+          <span className="proof-source">
+            <SourceIcon id={s.source} name={s.sourceName} size={18} />
+            <strong>{s.sourceName}</strong>
+            <span>
+              {s.xReply ? '本人回复 · ' : post ? '原帖 · ' : ''}
+              {s.lang === 'en' ? '英文原文' : '中文原文'} · {dateLabel(s.published)} {clock(s.published)}
+            </span>
+          </span>
+          <span className="proof-preview">
+            {s.xReply?.context && (
+              <span className="proof-parent">
+                上文{s.xReply.to ? ' @' + s.xReply.to : ''} · {teaser(s.xReply.context, 125)}
+              </span>
+            )}
+            <span className="proof-quote" lang={s.lang}>
+              {quote}
+            </span>
+            {card.otherReplies?.map((r) => (
+              <span className="proof-parent" key={r.id}>
+                本人补充 · {teaser(r.summary, 340)}
+              </span>
+            ))}
+            {s.xComments?.map((c) => (
+              <span className="proof-parent" key={c.id}>
+                社区评论 · @{c.handle}　{teaser(c.text, 135)}
+              </span>
+            ))}
           </span>
         </span>
-        <span className="proof-preview">
-          {s.xReply?.context && (
-            <span className="proof-parent">
-              上文{s.xReply.to ? ' @' + s.xReply.to : ''} · {teaser(s.xReply.context, 125)}
-            </span>
-          )}
-          <span className="proof-quote" lang={s.lang}>
-            {teaser(excerpt || s.title, post ? 840 : 560)}
-          </span>
-          {card.otherReplies?.map((r) => (
-            <span className="proof-parent" key={r.id}>
-              本人补充 · {teaser(r.summary, 340)}
-            </span>
-          ))}
-          {s.xComments?.map((c) => (
-            <span className="proof-parent" key={c.id}>
-              社区评论 · @{c.handle}　{teaser(c.text, 135)}
-            </span>
-          ))}
-        </span>
-      </span>
-      <Photo s={s} />
-      <ArrowUpRight size={16} aria-hidden />
-    </button>
+        <Photo s={s} />
+        <ArrowUpRight size={16} aria-hidden />
+      </button>
+      {s.lang === 'en' && <InlineTranslation key={quote} text={quote} />}
+    </>
   )
 }
 function useSection(cards: Card[]) {
@@ -72,30 +122,118 @@ function useSection(cards: Card[]) {
     const check = () => {
       frame = 0
       const line = pane.getBoundingClientRect().top + pane.clientHeight * 0.34
-      const index = elements.findIndex((el) => el.getBoundingClientRect().bottom > line)
+      // Keep scroll work bounded, even with every original and translation expanded.
+      let lo = 0,
+        hi = elements.length
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (elements[mid].getBoundingClientRect().bottom > line) hi = mid
+        else lo = mid + 1
+      }
       const bottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 3
-      setCurrent(index < 0 || bottom ? elements.length : index + 1)
+      setCurrent(bottom ? elements.length : Math.min(lo + 1, elements.length))
     }
     const scroll = () => {
       if (!frame) frame = requestAnimationFrame(check)
     }
     check()
     pane.addEventListener('scroll', scroll, { passive: true })
+    const observer = new ResizeObserver(scroll)
+    observer.observe(pane)
+    const edition = pane.querySelector('.daily-paper')
+    if (edition) observer.observe(edition)
     return () => {
       pane.removeEventListener('scroll', scroll)
+      observer.disconnect()
       cancelAnimationFrame(frame)
     }
   }, [cards])
-  useEffect(() => {
-    const toc = document.querySelector<HTMLElement>('.paper-toc')
-    const row = toc?.querySelector<HTMLElement>('[aria-current]')
-    if (!toc || !row || getComputedStyle(toc).position !== 'sticky') return
-    const nav = toc.getBoundingClientRect(),
-      box = row.getBoundingClientRect()
-    if (box.bottom > nav.bottom || box.top < nav.top + 48)
-      toc.scrollTop += box.top - nav.top - nav.height * 0.36
-  }, [current])
   return current
+}
+
+function Contents({ paper, jump }: { paper: Paper; jump: (n: number) => void }) {
+  const current = useSection(paper.cards)
+  const [expanded, setExpanded] = usePageState('brief.contents', false)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const directory = useRef<HTMLElement>(null)
+  const id = useId()
+  useEffect(() => {
+    const toc = directory.current
+    if (!toc) return
+    // Restore the current item inside the directory without moving the reading pane.
+    const reveal = () => {
+      const row = toc.querySelector<HTMLElement>('[aria-current]')
+      if (!row || !toc.clientHeight || toc.contains(document.activeElement)) return
+      const header = toc.querySelector('header')?.offsetHeight ?? 0
+      const top = row.offsetTop - toc.scrollTop
+      if (top < header + 4 || top + row.offsetHeight > toc.clientHeight)
+        toc.scrollTop = row.offsetTop - Math.max(header + 4, toc.clientHeight * 0.36)
+    }
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(toc)
+    return () => observer.disconnect()
+  }, [current, expanded])
+  const heading = (
+    <>
+      <List size={17} aria-hidden />
+      今日目录
+      <span>
+        {two(current)} / {two(paper.cards.length)}
+      </span>
+    </>
+  )
+  return (
+    <>
+      <button
+        ref={toggle}
+        type="button"
+        className="toc-toggle"
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {heading}
+        <ChevronDown size={16} aria-hidden />
+      </button>
+      <nav
+        ref={directory}
+        className="paper-toc"
+        id={id}
+        aria-label="早报目录"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && expanded && toggle.current?.offsetWidth) {
+            event.preventDefault()
+            setExpanded(false)
+            toggle.current.focus()
+          }
+        }}
+      >
+        <header>
+          {heading}
+          <i aria-hidden style={{ transform: 'scaleX(' + current / paper.cards.length + ')' }} />
+        </header>
+        {paper.groups.map((group) => (
+          <section key={group.name}>
+            <h3>
+              {group.name}
+              <small>{group.cards.length}</small>
+            </h3>
+            {group.cards.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => jump(c.no)}
+                aria-current={current === c.no ? 'location' : undefined}
+              >
+                <span>{two(c.no)}</span>
+                <span>{c.title}</span>
+              </button>
+            ))}
+          </section>
+        ))}
+      </nav>
+    </>
+  )
 }
 
 export function Daily({
@@ -109,17 +247,17 @@ export function Daily({
   busy: boolean
   setGenerating: (v: boolean) => void
 }) {
-  const { prefs, data, run, go, update, read, sync, reload } = useDesk()
+  const { prefs, animated, data, run, go, update, read, sync, reload } = useDesk()
   const has = paper.cards.length > 0
   const ready = prefs.aiProvider === 'codex' && !!prefs.codexModel
-  const current = useSection(paper.cards)
+  const lead = paper.focus[0]
   const jump = (n: number) => {
     const target = document.getElementById('daily-' + n)
     if (!target) return
     target.focus({ preventScroll: true })
     target.scrollIntoView({
       block: 'start',
-      behavior: prefs.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant'
+      behavior: animated ? 'smooth' : 'instant'
     })
   }
   const make = async () => {
@@ -137,18 +275,12 @@ export function Daily({
   }
   return (
     <>
-      <section className="paper-cover">
-        <div className="paper-folio">
-          <b>速览 AI 早报</b> <span>NO. {issueNumber(paper.at)}</span>
-        </div>
-        <h2>{paper.focus[0]?.title || '今日早报'}</h2>
-        <div className="paper-date">
-          {dateLabel(paper.at, true)}
-          <i /> {paper.cards.length} 条消息
-          <i />
-          {paper.groups.length} 个板块
-        </div>
-      </section>
+      <IssueCover
+        label={'NO. ' + issueNumber(paper.at)}
+        title={lead?.title || '今日早报'}
+        details={[dateLabel(paper.at, true), paper.cards.length + ' 条消息', paper.groups.length + ' 个板块']}
+        open={lead ? () => jump(lead.no) : undefined}
+      />
       <div className="paper-bar">
         <span role="status">
           <Sparkles size={15} />
@@ -197,36 +329,10 @@ export function Daily({
         </div>
       )}
       {!has ? (
-        <Empty title="暂时没有可展示的报道" desc="刷新来源，或检查已启用的订阅与筛选条件。" />
+        <EmptyFeed title="暂时没有可展示的报道" />
       ) : (
         <div className="paper-layout">
-          <nav className="paper-toc" aria-label="早报目录">
-            <header>
-              <List size={17} />
-              今日目录
-              <span>
-                {two(current)} / {two(paper.cards.length)}
-              </span>
-            </header>
-            {paper.groups.map((group) => (
-              <section key={group.name}>
-                <h3>
-                  {group.name}
-                  <small>{group.cards.length}</small>
-                </h3>
-                {group.cards.map((c) => (
-                  <button
-                    key={c.id}
-                    onClick={() => jump(c.no)}
-                    aria-current={current === c.no ? 'location' : undefined}
-                  >
-                    <span>{two(c.no)}</span>
-                    <span>{c.title}</span>
-                  </button>
-                ))}
-              </section>
-            ))}
-          </nav>
+          <Contents paper={paper} jump={jump} />
           <div className="paper-flow">
             <section className="paper-leads">
               <h3>
@@ -254,6 +360,11 @@ export function Daily({
                         {two(c.no)} / {two(paper.cards.length)}
                       </span>
                       <b data-label={c.evidence}>{c.evidence}</b>
+                      {c.aiScore != null && (
+                        <span className="brief-score" title={c.scoreReason}>
+                          AI {c.aiScore}/10
+                        </span>
+                      )}
                       {c.supplement && <span>本地补充</span>}
                       {c.story.xReply && <span>本人回复</span>}
                       <Save s={c.story} />
@@ -262,6 +373,12 @@ export function Daily({
                     <p>
                       <Text card={c} />
                     </p>
+                    {c.scoreReason && (
+                      <div className="score-reason">
+                        <b>评分依据</b>
+                        {c.scoreReason}
+                      </div>
+                    )}
                     <EvidenceBlock
                       card={c}
                       open={() =>

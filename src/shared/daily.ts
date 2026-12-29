@@ -13,7 +13,7 @@ import {
   type Preferences
 } from './model'
 import { commercial, isDigest, secondaryNoise } from './quality'
-import { isCompanyX, isExpertX } from './official'
+import { isCompanyX, isExpertX, xHandle } from './official'
 import { firstParty, isForum } from './channels'
 import { balance, lane } from './mix'
 import { overviewItems } from './overview'
@@ -37,6 +37,8 @@ export const sections = [
 export type Section = (typeof sections)[number]
 export type Evidence = '官方确认' | '内部人员透露' | '社区发现' | '未经证实' | '媒体报道' | '本人发言'
 export type DailyEntry = {
+  aiScore?: number
+  scoreReason?: string
   id: string
   section: Section
   title: string
@@ -92,7 +94,7 @@ export function originalText(s: Story) {
 // Consolidate only self-threads with a public parent ID. Different authors
 // in the same discussion remain independent sources.
 function selfParent(s: Story) {
-  return s.xReply?.to?.toLowerCase() === s.source.slice(2) ? s.xReply?.parentId : undefined
+  return s.xReply?.to?.toLowerCase() === xHandle(s.source) ? s.xReply?.parentId : undefined
 }
 export function selfReplies(s: Cluster) {
   const parent = selfParent(s)
@@ -133,10 +135,21 @@ function joinSelfThreads(rows: Cluster[]) {
   }
   return out
 }
-export function candidates(items: Cluster[], now: number, prefs: Preferences, limit = 72, final = false) {
+// Optional for the desktop's immutable feed. Keep one cache per preferences
+// snapshot and check the moving day boundary before consulting it.
+export type DailyCandidates = { prefs: Preferences; rows: WeakMap<Cluster, Cluster | null> }
+export function candidates(
+  items: Cluster[],
+  now: number,
+  prefs: Preferences,
+  limit = 72,
+  final = false,
+  index?: DailyCandidates
+) {
+  const cache = index?.prefs === prefs ? index.rows : undefined
+  const recent = (s: Story) => s.published >= now - DAY && s.published <= now + 60000
   const eligible = (s: Story) =>
-    s.published >= now - DAY &&
-    s.published <= now + 60000 &&
+    recent(s) &&
     !s.source.startsWith('gh-') &&
     s.source !== 'github-picks' &&
     s.precision !== 'unknown' &&
@@ -158,7 +171,21 @@ export function candidates(items: Cluster[], now: number, prefs: Preferences, li
   // Re-evaluate every member: the ordinary news list may have a translated
   // media headline on top while the primary English release sits underneath.
   const list: Cluster[] = []
-  for (const { related, ...lead } of items) {
+  for (const item of items) {
+    if (!item.related.length) {
+      if (!recent(item)) continue
+      const match = cache?.get(item)
+      if (match !== undefined) {
+        if (match) list.push(match)
+      } else if (eligible(item)) {
+        const { related, ...lead } = item
+        const row = { ...lead, related }
+        list.push(row)
+        cache?.set(item, row)
+      } else cache?.set(item, null)
+      continue
+    }
+    const { related, ...lead } = item
     const members = [lead, ...related].filter(eligible)
     if (!members.length) continue
     const quality = (s: Story) => lane(s, uncertainStory(s)) * 4 + (s.lang === 'en' ? 0 : 1)
@@ -167,9 +194,10 @@ export function candidates(items: Cluster[], now: number, prefs: Preferences, li
   }
   const merged = joinSelfThreads(overviewItems(list, now)).map((s) => priorityLead(s, () => true))
   const unique = new Set<string>()
-  const sorted = [0, 1, 2, 3]
-    .flatMap((group) => {
-      const entries = merged.filter((s) => lane(s, uncertainStory(s)) === group)
+  const lanes: Cluster[][] = [[], [], [], []]
+  for (const story of merged) lanes[lane(story, uncertainStory(story))].push(story)
+  const sorted = lanes
+    .flatMap((entries, group) => {
       if (group === 0) entries.sort((a, b) => Number(!!b.xReply) - Number(!!a.xReply))
       const { priority, rest } = splitBrief(entries, (s) => s)
       const ranked = selectTop(rest, limit + 8, now, prefs)
@@ -216,17 +244,18 @@ export function paperFrom(
   items: Cluster[],
   now: number,
   prefs: Preferences,
-  official: Set<string>
+  official: Set<string>,
+  cache?: DailyCandidates
 ): Paper {
   const current = issue && dateKey(issue.at) === dateKey(now) ? issue : undefined
-  const visible = new Map<string, Cluster>()
-  for (const s of items) {
-    visible.set(s.id, s)
-    for (const r of s.related) visible.set(r.id, { ...r, related: [] })
-  }
   const day = current?.at || now
   const rows: Card[] = []
   if (current) {
+    const visible = new Map<string, Cluster>()
+    for (const s of items) {
+      visible.set(s.id, s)
+      for (const r of s.related) visible.set(r.id, { ...r, related: [] })
+    }
     for (const entry of current.cards) {
       const story = visible.get(entry.id)
       if (story && !filterReason(story, prefs) && !matches(story, prefs.blocked))
@@ -249,7 +278,7 @@ export function paperFrom(
     s.published >= now - DAY && s.published <= now + 60000 && briefPriority(s)
   const pool = current ? items.filter((s) => recentPriority(s) || s.related.some(recentPriority)) : items
   const leads = new Map<Card, Story>()
-  for (const story of candidates(pool, now, prefs, 30, true)) {
+  for (const story of candidates(pool, now, prefs, 30, true, cache)) {
     if (current) {
       if (!briefPriority(story)) continue
       const saved = rows.find(
@@ -299,6 +328,9 @@ export function morningText(paper: Paper) {
           safe(c.title) +
           '\n\n' +
           safe(c.body) +
+          (c.aiScore != null
+            ? '\n\nAI ' + c.aiScore + '/10' + (c.scoreReason ? ' · ' + safe(c.scoreReason) : '')
+            : '') +
           '\n\n> ' +
           safe(c.original || originalText(c.story)).replace(/\s+/g, ' ') +
           '\n\n' +

@@ -2,13 +2,21 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { bundled } from './lib.mjs'
 
-const { ProjectLibrary, candidate, defaultsFor, projectGroups, projectTypes, categories, growthRate } =
-  await bundled(
-    ['domain/projects', 'domain/ranking', 'shared/projects', 'shared/discovery']
-      .map((file) => "export * from './src/" + file + "'")
-      .join('\n'),
-    'discovery-test'
-  )
+const {
+  ProjectLibrary,
+  candidate,
+  defaultsFor,
+  projectGroups,
+  projectTypes,
+  categories,
+  growthRate,
+  projectCatalog
+} = await bundled(
+  ['domain/projects', 'domain/ranking', 'shared/projects', 'shared/discovery', 'ui/project-catalog']
+    .map((file) => "export * from './src/" + file + "'")
+    .join('\n'),
+  'discovery-test'
+)
 const today = '2026-12-16'
 const at = Date.parse(today + 'T12:00:00Z')
 const query = (fields = {}) => ({ ...defaultsFor('discover'), ...fields })
@@ -28,6 +36,41 @@ const meta = (fields = {}) => ({
 const response = (items, total_count = items.length) =>
   JSON.stringify({ items, total_count, incomplete_results: false })
 const offline = () => assert.fail('offline browsing must never send a query')
+test('项目页连续打开共用同一次读取，首次失败后可以重试', async () => {
+  const catalog = projectCatalog()
+  await assert.rejects(
+    catalog.load(async () => {
+      throw Error('未连接')
+    }),
+    /未连接/
+  )
+  const book = new ProjectLibrary(store(), offline).current()
+  const first = catalog.load(async () => book)
+  const next = catalog.load(offline)
+  assert.equal(first, next)
+  assert.equal(await first, book)
+  assert.equal(await catalog.load(offline), book)
+  assert.equal(catalog.get(), book)
+})
+test('离开项目页后完成的刷新和收藏仍然生效，旧读取与临时提示不覆盖最新数据', async () => {
+  const catalog = projectCatalog()
+  const book = new ProjectLibrary(store(), offline).current()
+  const first = catalog.load(async () => book)
+  const notices = []
+  const off = catalog.subscribe(() => notices.push(catalog.get()))
+  const recent = { ...book, updated: at, notice: '上次同步提示' }
+  catalog.refresh(recent)
+  assert.equal(await first, recent)
+  off()
+  catalog.merge({ ...recent, notice: '本次查询提示', search: { page: 3 }, updated: at + 1 })
+  catalog.bookmarks([book.projects[0]])
+  assert.equal(notices.length, 1)
+  const result = await catalog.load(offline)
+  assert.equal(result.updated, at + 1)
+  assert.equal(result.notice, recent.notice)
+  assert.equal(result.search, undefined)
+  assert.equal(result.saved[0], book.projects[0])
+})
 function store() {
   const records = new Map()
   return {
@@ -398,6 +441,60 @@ test('malformed IPC input never leaves the device', async () => {
     assert.ok(result.notice && !result.search)
   }
   assert.equal(calls, 0)
+})
+
+test('partial GitHub results keep valid matches, retain the next page and allow a fresh first page', async () => {
+  const pages = []
+  const lib = new ProjectLibrary(store(), async (url) => {
+    const page = Number(new URL(url).searchParams.get('page'))
+    pages.push(page)
+    const items = Array.from({ length: 100 }, (_, i) => meta({ full_name: 'demo/page' + page + '-' + i }))
+    items[1] = meta({ private: true })
+    items[2] = items[0]
+    return JSON.stringify({ items, total_count: 97000000, incomplete_results: pages.length <= 2 })
+  })
+  const first = await lib.search(query(), false, at)
+  assert.match(first.notice, /仅返回部分/)
+  assert.equal(first.search.received, 100)
+  assert.equal(first.search.added, 98)
+  assert.equal(first.search.repos.length, 98)
+  assert.ok(first.search.hasMore)
+  assert.equal((await lib.search(query(), false, at + 1)).search.added, 0)
+  const next = await lib.search(query(), true, at + 2)
+  assert.equal(next.search.page, 2)
+  assert.equal(next.search.added, 98)
+  assert.equal(next.notice, '')
+  await lib.search(query(), false, at + 3)
+  assert.match((await lib.search(query(), false, at + 4)).notice, /5 分钟/)
+  assert.deepEqual(pages, [1, 1, 2, 1])
+})
+
+test('empty partial response does not advance the cursor and errors are distinguished', async () => {
+  const pages = []
+  const lib = new ProjectLibrary(store(), async (url) => {
+    pages.push(Number(new URL(url).searchParams.get('page')))
+    switch (pages.length) {
+      case 2:
+        return '{"items":[],"total_count":0,"incomplete_results":true}'
+      case 3:
+        throw Error('请求超时')
+      case 4:
+        return '{"items":[],"total_count":11,"incomplete_results":"false"}'
+      case 5:
+        throw Error('HTTP 422')
+      default:
+        return response([meta()], 200)
+    }
+  })
+  await lib.search(query(), false, at)
+  for (const message of [/搜索未完成/, /网络/, /无法读取/, /搜索条件/]) {
+    const failed = await lib.search(query(), true, at + 1)
+    assert.match(failed.notice, message)
+    assert.equal(failed.search, undefined)
+    assert.ok(failed.discovery.some((p) => p.repo === 'Demo/Atlas'))
+  }
+  assert.equal((await lib.search(query(), true, at + 2)).search.page, 2)
+  assert.deepEqual(pages, [1, 2, 2, 2, 2, 2])
 })
 
 test('offline, incomplete and throttled searches preserve stale projects and allow retry', async () => {

@@ -1,9 +1,32 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button, Input, Modal, Select, Switch } from './controls'
 import { ArrowUpRight, AtSign, RefreshCw, UserPlus, Zap } from 'lucide-react'
 import { officialX, xIndex, isExpertX, isCompanyX, priorityX } from '../shared/official'
 import { ago, dateKey, matches, type Source } from '../shared/model'
 import { SourceIcon, useDesk } from './common'
+
+// Count unread posts and find the newest timestamp in a single pass regardless
+// of how many accounts are followed. Both the overview and X panel use this.
+export function useXActivity() {
+  const { data, prefs } = useDesk()
+  return useMemo(() => {
+    const bySource = new Map<string, { latest: number; unread: number }>()
+    for (const s of data.sources) {
+      if (s.group === 'twitter' && s.enabled) bySource.set(s.id, { latest: 0, unread: 0 })
+    }
+    let total = 0
+    for (const s of data.entries) {
+      const row = bySource.get(s.source)
+      if (!row || matches(s, prefs.blocked)) continue
+      row.latest = Math.max(row.latest, s.published)
+      if (!s.readAt) {
+        row.unread++
+        total++
+      }
+    }
+    return { bySource, total }
+  }, [data.entries, data.sources, prefs.blocked])
+}
 
 export function AddTwitter() {
   const { run, sync, reload } = useDesk()
@@ -127,8 +150,9 @@ function ReplyOptions() {
             />
           </div>
           <small>
-            开关即时生效。X 主页只返回加载页时，向 shitter.privacy2026.st 查询内置账号的公开帖文编号，再从 X
-            读取预览。每次最多 5 条，索引缓存 40 分钟。手动添加的账号不使用此服务。
+            主页只返回加载页或连接超时时，向 shitter.privacy2026.st 查询内置账号的公开帖文编号，再从 X
+            核对预览。高优先级最多 10 条，缓存 10 分钟。普通账号最多 5 条，缓存 30
+            分钟。手动添加的账号不使用此服务。
           </small>
           <p>公开讨论会随同步检查近期帖文。本人答复单独列出，其他人的有用评论附在原帖下。</p>
           <label>
@@ -171,12 +195,10 @@ export function TwitterPanel({
     ? '@' + (xIndex.get(selected.id)?.handle || new URL(selected.url).pathname.split('/')[1])
     : ''
   const many = sources.length > 9
-  const posts = data.entries.filter(
-    (s) => sources.some((x) => x.id === s.source) && !s.readAt && !matches(s, prefs.blocked)
-  )
-  const unread = new Map<string, number>()
-  for (const row of posts) unread.set(row.source, (unread.get(row.source) || 0) + 1)
-  const priority = selected ? priorityX(selected) : sources.some(priorityX)
+  const { bySource, total } = useXActivity()
+  const countFor = (id: string) => (id ? bySource.get(id)?.unread || 0 : total)
+  const priorityCount = sources.filter(priorityX).length
+  const priority = selected ? priorityX(selected) : priorityCount > 0
   const label = (s: Source) => xIndex.get(s.id)?.name || s.name
   const success = selected ? selected.lastSuccess : Math.max(0, ...sources.map((s) => s.lastSuccess || 0))
   const error = selected ? selected.error : failures.length ? failures.length + ' 个账号同步失败' : ''
@@ -214,6 +236,15 @@ export function TwitterPanel({
                   showSearch
                   variant="borderless"
                   aria-label="筛选 X 账号"
+                  popupMatchSelectWidth={344}
+                  optionRender={(option) => (
+                    <>
+                      <span className="truncate">{option.label}</span>
+                      {!!countFor(option.value) && (
+                        <small className="x-option-unread">{countFor(option.value)} 未读</small>
+                      )}
+                    </>
+                  )}
                   options={[
                     { label: '全部账号', value: '' },
                     ...sources.map((s) => ({
@@ -253,6 +284,18 @@ export function TwitterPanel({
             </p>
           </div>
         </div>
+        {many && !selected && (
+          <dl className="x-summary">
+            <div>
+              <dt>未读帖文</dt>
+              <dd>{total}</dd>
+            </div>
+            <div>
+              <dt>高优先级账号</dt>
+              <dd>{priorityCount}</dd>
+            </div>
+          </dl>
+        )}
         <div className="x-tools">
           {selected && (
             <Button
@@ -270,7 +313,7 @@ export function TwitterPanel({
           <div className="x-accounts" role="group" aria-label="筛选 X 账号">
             <button aria-pressed={!selected} onClick={() => choose('')}>
               <span>全部</span>
-              <small>{posts.length || '–'}</small>
+              <small>{total || '–'}</small>
             </button>
             {sources.map((s) => (
               <button
@@ -284,7 +327,7 @@ export function TwitterPanel({
               >
                 <span className="truncate">{label(s)}</span>
                 {priorityX(s) && <Zap size={13} fill="currentColor" aria-hidden="true" />}
-                <small title="未读">{unread.get(s.id) || '–'}</small>
+                <small title="未读">{countFor(s.id) || '–'}</small>
                 {!!s.error && <i className="x-issue" title={s.error} />}
               </button>
             ))}

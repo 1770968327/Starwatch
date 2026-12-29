@@ -90,7 +90,18 @@ function launchName(text: string, source: string) {
   return model?.[0] || codename?.[0] || brand[0]
 }
 
+// Headlines participate in both the daily and weekly selection. Reuse their
+// classification across editions, including negative results.
+const headlines = new WeakMap<Story, Pick<Story, 'source' | 'title' | 'summary'> & { event: string }>()
 export function briefEvent(s: Story) {
+  const last = headlines.get(s)
+  const { source, title, summary } = s
+  if (last && last.source === source && last.title === title && last.summary === summary) return last.event
+  const event = classifyHeadline(s)
+  headlines.set(s, { source, title, summary, event })
+  return event
+}
+function classifyHeadline(s: Story) {
   if (tentativeReport(s)) return ''
   const clean = (t: string) =>
     t
@@ -157,6 +168,7 @@ export function splitBrief<T>(rows: T[], get: (row: T) => Story, skip?: (row: T)
 }
 
 export function priorityLead(s: Cluster, allowed: (r: Story) => boolean) {
+  if (!s.related.length) return s
   if (allowed(s) && briefPriority(s)) return s
   const match = s.related.find((r) => allowed(r) && briefPriority(r))
   if (!match) return s

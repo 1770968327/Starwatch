@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useDialogs, Button, Input, Modal, Segmented, Select, Switch, Tooltip } from './controls'
 import {
   ChartColumn,
@@ -9,6 +9,8 @@ import {
   Download,
   ExternalLink,
   History,
+  LoaderCircle,
+  RotateCcw,
   ShieldCheck
 } from 'lucide-react'
 import { dateKey } from '../shared/model'
@@ -57,10 +59,32 @@ const ranges = [
 ]
 const note = '按 OpenAI 标准速度的公开费率估算。缓存读取享受相应费率，缓存写入不另加价。推理已含在输出中。'
 
+// Navigation moves focus only. Enter or Space explicitly opens a report.
+function focusAdjacent(e: KeyboardEvent<HTMLElement>) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
+  if (!['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
+  const buttons = Array.from(
+    e.currentTarget.querySelectorAll<HTMLButtonElement>(
+      ':scope > button[aria-pressed], :scope > button[data-day]'
+    )
+  )
+  const index = buttons.indexOf(e.target as HTMLButtonElement)
+  if (index < 0) return
+  e.preventDefault()
+  const next =
+    e.key === 'Home'
+      ? 0
+      : e.key === 'End'
+        ? buttons.length - 1
+        : (index + buttons.length + (e.key === 'ArrowRight' ? 1 : -1)) % buttons.length
+  buttons[next].focus()
+}
+
 export function useUsageToday() {
   const { now } = useDesk()
   const [today, setToday] = useState<UsageToday>()
   const [revision, setRevision] = useState(0)
+  const [failed, setFailed] = useState(false)
   const day = dateKey(now)
   useEffect(
     () =>
@@ -74,24 +98,43 @@ export function useUsageToday() {
     void window.tide
       .usageToday()
       .then((v) => {
-        if (active) setToday(v)
+        if (active) {
+          setFailed(false)
+          setToday(v)
+        }
       })
       .catch(() => {
-        if (active) setToday(undefined)
+        if (active) {
+          setFailed(true)
+          setToday(undefined)
+        }
       })
     return () => {
       active = false
     }
   }, [day, revision])
-  return { today, retry: () => setRevision((n) => n + 1) }
+  return {
+    today,
+    failed,
+    retry: () => {
+      setFailed(false)
+      setRevision((n) => n + 1)
+    }
+  }
 }
-export function UsageEntry({ today, retry }: ReturnType<typeof useUsageToday>) {
+export function UsageEntry({ today, failed, retry }: ReturnType<typeof useUsageToday>) {
   const [tab, setTab] = useState<Tab>()
   if (!today)
     return (
-      <button className="usage-entry link" onClick={retry}>
-        读取 Codex 用量
-      </button>
+      <div className="usage-entry" role="status">
+        {failed ? (
+          <button className="usage-link link" onClick={retry}>
+            <RotateCcw size={14} /> 重新读取 Codex 用量
+          </button>
+        ) : (
+          <span className="usage-loading">正在读取本机用量…</span>
+        )}
+      </div>
     )
   const { totals: v, limits } = today
   const { near, reason } = protection(today)
@@ -102,44 +145,51 @@ export function UsageEntry({ today, retry }: ReturnType<typeof useUsageToday>) {
         type="button"
         className="usage-link"
         aria-label="查看 Codex 用量"
+        aria-describedby="codex-today"
         aria-haspopup="dialog"
         onClick={() => setTab('overview')}
       >
         <ChartColumn size={15} />
         <strong>用量概览</strong>
-        <span>
-          本机今日 <b>{num(v.calls)}</b> 次
-        </span>
-        <span>
-          <b>{tokens(v)}</b> Tokens
-        </span>
-        <span>
-          {v.calls && !v.priced ? (
-            v.pending === v.calls ? (
-              '等待结算'
+        <span id="codex-today" className="usage-numbers">
+          <span>
+            本机今日 <b>{num(v.calls)}</b> 次
+          </span>
+          <span>
+            <b>{tokens(v)}</b> Tokens
+          </span>
+          <span>
+            {v.calls && !v.priced ? (
+              v.pending === v.calls ? (
+                '等待结算'
+              ) : (
+                '暂无积分估算'
+              )
             ) : (
-              '暂无积分估算'
-            )
-          ) : (
-            <>
-              {v.priced < v.known ? '部分预估' : '预估'} <b>{credits(v)}</b> 积分
-            </>
-          )}
+              <>
+                {v.priced < v.known ? '部分预估' : '预估'} <b>{credits(v)}</b> 积分
+              </>
+            )}
+          </span>
+          {v.pending > 0 && <em>{v.pending} 笔进行中</em>}
+          {unknownCount(v) > 0 && <em>{unknownCount(v)} 笔用量未知</em>}
         </span>
-        {v.pending > 0 && <em>{v.pending} 笔进行中</em>}
-        {unknownCount(v) > 0 && <em>{unknownCount(v)} 笔用量未知</em>}
         <ChevronRight size={14} />
       </button>
       <button
         type="button"
         className={cx('usage-guard-link', enabled && 'enabled', !!(near.length || reason) && 'alert')}
         aria-label="设置额度保护"
+        aria-describedby="codex-limit"
         aria-haspopup="dialog"
         onClick={() => setTab('guard')}
       >
-        <ShieldCheck size={15} />
+        {reason || near.length ? <CircleAlert size={15} /> : <ShieldCheck size={15} />}
         <strong>额度保护</strong>
-        {reason || (near.length ? '已达上限的 80%' : enabled ? '已开启' : '')}
+        <span id="codex-limit">
+          {reason || (near.length ? '已达上限的 80%' : enabled ? '已开启' : '不限')}
+        </span>
+        <ChevronRight size={14} />
       </button>
       {tab && <UsageModal today={today} initial={tab} close={() => setTab(undefined)} />}
     </div>
@@ -174,6 +224,7 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
   const [byModel, setByModel] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [trend, setTrend] = useState<Metric>('tokens')
+  const historyTab = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     setQuery((previous) => (previous.day ? { range: previous.range, page: 1 } : previous))
   }, [today.day])
@@ -185,7 +236,6 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
     if (!edited(draft, savedLimits.current)) return close()
     modal.confirm({
       title: '额度保护设置尚未保存',
-
       content: '关闭后将继续使用原来的上限。',
       okText: '继续编辑',
       cancelText: '放弃更改',
@@ -218,6 +268,7 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
   const change = (changes: Partial<UsageQuery>) => setQuery((q) => ({ ...q, page: 1, ...changes }))
   const range = (range: string) => setQuery({ range, page: 1 })
   function details(filter: Partial<UsageQuery> = {}) {
+    historyTab.current?.focus({ preventScroll: true })
     setQuery({ range: query.range, page: 1, ...filter })
     setTab('history')
   }
@@ -225,12 +276,17 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
     tab === 'guard' ? (
       <ProtectionSettings {...{ today, draft, setDraft, onSaving, onSaved }} />
     ) : error ? (
-      <div className="usage-empty">
-        {error}
+      <div className="usage-empty" role="alert">
+        <CircleAlert size={25} />
+        <h3>无法读取用量记录</h3>
+        <p>{error}</p>
         <Button onClick={() => setRefresh((r) => r + 1)}>重新读取</Button>
       </div>
     ) : !report ? (
-      <div className="usage-empty">正在读取本机记录…</div>
+      <div className="usage-empty" role="status">
+        <LoaderCircle size={22} className="spin" />
+        正在读取本机记录…
+      </div>
     ) : tab === 'history' ? (
       <HistoryTable {...{ query, report, change }} />
     ) : (
@@ -241,8 +297,7 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
     // input while the budget controls are transparent.
     <Modal
       open
-
-      width={842}
+      width={864}
       footer={null}
       onCancel={dismiss}
       className="usage-modal"
@@ -261,16 +316,28 @@ function UsageModal({ today, initial, close }: { today: UsageToday; initial: Tab
         </div>
       }
     >
-      <div className="usage-tabs">
+      <div className="usage-tabs" role="group" aria-label="用量视图和日期范围" onKeyDown={focusAdjacent}>
         {(Object.keys(tabs) as Tab[]).map((key) => (
-          <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
+          <button
+            key={key}
+            ref={key === 'history' ? historyTab : undefined}
+            data-safe-focus={tab === key}
+            aria-pressed={tab === key}
+            onClick={() => setTab(key)}
+          >
             {tabs[key]}
           </button>
         ))}
         <div className="spacer" />
         {tab !== 'guard' && (
           <>
-            <Segmented size="small" options={ranges} value={query.range} onChange={range} />
+            <Segmented
+              aria-label="统计日期范围"
+              size="small"
+              options={ranges}
+              value={query.range}
+              onChange={range}
+            />
             {!!report?.months.length && (
               <Select
                 className="prev-month"
@@ -304,6 +371,7 @@ function Trend({
 }) {
   const { start, end, daily } = report
   const [focus, setFocus] = useState('')
+  const [hover, setHover] = useState('')
   const days: string[] = []
   const cursor = new Date(start + 'T12:00:00')
   for (let key = start; key <= end && days.length < 31; key = dateKey(cursor.getTime())) {
@@ -330,7 +398,8 @@ function Trend({
     }
   })
   const max = Math.max(...points.map((p) => p.value), 1)
-  const current = points.find((p) => p.day === focus)
+  const current = points.find((p) => p.day === (hover || focus))
+  const tabStop = days.includes(focus) ? focus : start
   if (days.length <= 1) return null
   return (
     <section className="usage-trend">
@@ -340,7 +409,7 @@ function Trend({
           {current ? shortDay(current.day) + '　' + current.label : shortDay(start) + ' – ' + shortDay(end)}
         </span>
         <div className="spacer" />
-        <div className="usage-choice">
+        <div className="usage-choice" role="group" aria-label="趋势指标" onKeyDown={focusAdjacent}>
           {metricKeys.map((k) => (
             <button key={k} aria-pressed={metric === k} onClick={() => choose(k)}>
               {metrics[k]}
@@ -348,16 +417,27 @@ function Trend({
           ))}
         </div>
       </div>
-      <div className="usage-plot" role="group" aria-label="每日用量" onMouseLeave={() => setFocus('')}>
+      <div
+        className="usage-plot"
+        role="group"
+        aria-label="每日用量，左右方向键选择日期，回车查看明细"
+        onKeyDown={focusAdjacent}
+        onMouseLeave={() => setHover('')}
+      >
         {points.map(({ day, value, label, missing }, i) => (
           <button
             key={day}
+            data-day={day}
+            tabIndex={day === tabStop ? 0 : -1}
             aria-label={day + ' ' + label + '，查看明细'}
-            onMouseEnter={() => setFocus(day)}
+            onMouseEnter={() => setHover(day)}
             onClick={() => select(day)}
-            onFocus={() => setFocus(day)}
+            onFocus={() => {
+              setHover('')
+              setFocus(day)
+            }}
             onBlur={() => setFocus('')}
-            className={cx(focus === day && 'selected', !!missing && 'missing')}
+            className={cx(current?.day === day && 'selected', !!missing && 'missing')}
           >
             <span className="usage-track">
               {days.length <= 8 && (
@@ -414,12 +494,14 @@ function Overview({
           </small>
         </div>
         <div>
-          <label>
+          <div className="usage-cost-label">
             预估积分
             <Tooltip title={note}>
-              <CircleHelp size={14} />
+              <button type="button" aria-label="预估积分说明">
+                <CircleHelp size={14} />
+              </button>
             </Tooltip>
-          </label>
+          </div>
           <strong title={v.priced ? cost(v.units, true) : undefined}>{credits(v)}</strong>
           <small>
             {v.calls ? '已估算 ' + num(v.priced) + ' / ' + num(v.calls) + ' 次' : '按模型标准费率估算'}
@@ -444,6 +526,7 @@ function Overview({
           <Trend report={report} metric={trend} choose={setTrend} select={(day) => details({ day })} />
           <div className="usage-caption">
             <Segmented
+              aria-label="用量分组"
               size="small"
               options={['按用途', '按模型']}
               value={byModel ? '按模型' : '按用途'}
@@ -455,51 +538,53 @@ function Overview({
               <ChevronRight size={14} />
             </button>
           </div>
-          <table className="usage-table">
-            <thead>
-              <tr>
-                <th>{byModel ? '模型' : '用途'}</th>
-                <th>调用</th>
-                <th>输入</th>
-                <th>缓存读取</th>
-                <th>输出</th>
-                <th>其中推理</th>
-                <th>总 Tokens</th>
-                <th>预估积分</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const key = 'model' in r ? r.model : purposes[r.purpose]
-                return (
-                  <tr key={key}>
-                    <td>
-                      <button
-                        className="usage-detail-link"
-                        title={key}
-                        onClick={() => details('model' in r ? { model: r.model } : { purpose: r.purpose })}
+          <div className="usage-breakdown">
+            <table className="usage-table" aria-label={byModel ? '按模型统计' : '按用途统计'}>
+              <thead>
+                <tr>
+                  <th>{byModel ? '模型' : '用途'}</th>
+                  <th>调用</th>
+                  <th>输入</th>
+                  <th>缓存读取</th>
+                  <th>输出</th>
+                  <th>其中推理</th>
+                  <th>总 Tokens</th>
+                  <th>预估积分</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const key = 'model' in r ? r.model : purposes[r.purpose]
+                  return (
+                    <tr key={key}>
+                      <td>
+                        <button
+                          className="usage-detail-link"
+                          title={key}
+                          onClick={() => details('model' in r ? { model: r.model } : { purpose: r.purpose })}
+                        >
+                          <span>{key}</span>
+                          <ChevronRight size={12} />
+                        </button>
+                      </td>
+                      <td>{num(r.calls)}</td>
+                      <td>{num(r.known ? r.input : null)}</td>
+                      <td
+                        className="subset"
+                        title={'缓存写入 ' + num(r.withWrite ? r.cacheWrite : null) + ' Tokens'}
                       >
-                        <span>{key}</span>
-                        <ChevronRight size={12} />
-                      </button>
-                    </td>
-                    <td>{num(r.calls)}</td>
-                    <td>{num(r.known ? r.input : null)}</td>
-                    <td
-                      className="subset"
-                      title={'缓存写入 ' + num(r.withWrite ? r.cacheWrite : null) + ' Tokens'}
-                    >
-                      {num(r.withCache ? r.cached : null)}
-                    </td>
-                    <td>{num(r.known ? r.output : null)}</td>
-                    <td className="subset">{num(r.withReasoning ? r.reasoning : null)}</td>
-                    <td>{tokens(r)}</td>
-                    <td title={r.priced ? cost(r.units, true) : undefined}>{credits(r)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                        {num(r.withCache ? r.cached : null)}
+                      </td>
+                      <td>{num(r.known ? r.output : null)}</td>
+                      <td className="subset">{num(r.withReasoning ? r.reasoning : null)}</td>
+                      <td>{tokens(r)}</td>
+                      <td title={r.priced ? cost(r.units, true) : undefined}>{credits(r)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
       <p className="usage-footnote">
@@ -584,44 +669,49 @@ function HistoryTable({
   }
   const { page, matches, rows } = report
   const pages = Math.max(1, Math.ceil(matches / pageSize))
+  // A zero-height bar opens a date with no corresponding row in the ledger.
+  const days = report.daily.map(({ day }) => day)
+  if (query.day && !days.includes(query.day)) days.unshift(query.day)
   return (
     <>
       <div className="usage-filters">
         <Select
           aria-label="筛选日期"
-          placeholder="全部日期"
-
-          value={query.day}
-          options={report.daily.map(({ day }) => ({ value: day, label: shortDay(day) }))}
-          onChange={(day) => change({ day })}
+          value={query.day ?? ''}
+          options={[
+            { value: '', label: '全部日期' },
+            ...days.map((day) => ({ value: day, label: shortDay(day) }))
+          ]}
+          onChange={(day) => change({ day: day || undefined })}
         />
         <Select
           aria-label="筛选用途"
-          placeholder="全部用途"
-
-          value={query.purpose}
-          options={Object.entries(purposes).map(([value, label]) => ({ value, label }))}
-          onChange={(v) => change({ purpose: v as Purpose | undefined })}
+          value={query.purpose ?? ''}
+          options={[
+            { value: '', label: '全部用途' },
+            ...Object.entries(purposes).map(([value, label]) => ({ value, label }))
+          ]}
+          onChange={(v) => change({ purpose: v ? (v as Purpose) : undefined })}
         />
         <Select
           aria-label="筛选模型"
-          placeholder="全部模型"
-
-          value={query.model}
-          options={report.models.map(({ model }) => ({ value: model, label: model }))}
-          onChange={(model) => change({ model })}
+          value={query.model ?? ''}
+          options={[
+            { value: '', label: '全部模型' },
+            ...report.models.map(({ model }) => ({ value: model, label: model }))
+          ]}
+          onChange={(model) => change({ model: model || undefined })}
         />
         <Select
           aria-label="筛选记录"
-          placeholder="全部记录"
-
-          value={query.filter}
+          value={query.filter ?? ''}
           options={[
+            { value: '', label: '全部记录' },
             { value: 'issues', label: '异常请求' },
             { value: 'unknown', label: '用量未知' },
             { value: 'approved', label: '超限放行' }
           ]}
-          onChange={(filter) => change({ filter: filter as UsageQuery['filter'] })}
+          onChange={(filter) => change({ filter: filter ? (filter as UsageQuery['filter']) : undefined })}
         />
         <div className="spacer" />
         <span>共 {num(matches)} 次</span>
@@ -636,13 +726,25 @@ function HistoryTable({
         </Button>
       </div>
       {rows.length === 0 ? (
-        <div className="usage-empty">
+        <div className="usage-empty" role="status">
           <History size={26} />
-          没有符合条件的调用
+          <h3>没有符合条件的调用</h3>
+          {query.day || query.purpose || query.model || query.filter ? (
+            <Button
+              onClick={() =>
+                change({ day: undefined, purpose: undefined, model: undefined, filter: undefined })
+              }
+              icon={<RotateCcw size={14} />}
+            >
+              清除筛选
+            </Button>
+          ) : (
+            <p>换个日期范围查看本机记录。</p>
+          )}
         </div>
       ) : (
         <div className="usage-scroll" key={page}>
-          <table className="usage-table usage-rows">
+          <table className="usage-table usage-rows" aria-label="调用明细">
             <thead>
               <tr>
                 <th>开始时间</th>
@@ -778,7 +880,7 @@ function ProtectionSettings({
         </button>
       </div>
       {(reason || near.length > 0) && (
-        <div className="usage-alert">
+        <div className="usage-alert" role="status">
           <CircleAlert size={15} />
           {reason
             ? reason + '，' + (limits.hard ? '新请求已暂停' : '仅允许手动确认后调用')
@@ -794,7 +896,7 @@ function ProtectionSettings({
           return (
             <div className="budget-line" key={k}>
               <label htmlFor={'cap-' + k}>{metrics[k]}</label>
-              <div className="budget-meter">
+              <div className="budget-meter" id={'usage-' + k}>
                 <div>
                   <span
                     title={
@@ -807,10 +909,10 @@ function ProtectionSettings({
                   </span>
                   {limits[k] > 0 && <b className={percent >= 80 ? 'usage-issue' : ''}>{num(percent)}%</b>}
                 </div>
-                <div className="budget-track">
+                <div className="budget-track" aria-hidden="true">
                   <i
-                    className={percent >= 80 ? 'warn' : ''}
-                    style={{ width: Math.min(percent, 100) + '%' }}
+                    className={percent >= 100 ? 'hit' : percent >= 80 ? 'warn' : ''}
+                    style={{ transform: 'scaleX(' + Math.min(percent / 100, 1) + ')' }}
                   />
                 </div>
               </div>
@@ -825,10 +927,15 @@ function ProtectionSettings({
                   value={draft[k]}
                   status={message ? 'error' : undefined}
                   aria-invalid={!!message}
+                  aria-describedby={'usage-' + k + (message ? ' cap-error-' + k : '')}
                   onChange={(e) => setDraft({ ...draft, [k]: e.target.value.trim() })}
                   suffix={k === 'credits' ? '积分' : k === 'calls' ? '次' : 'Tokens'}
                 />
-                {message && <small role="alert">{message}</small>}
+                {message && (
+                  <small id={'cap-error-' + k} role="alert">
+                    {message}
+                  </small>
+                )}
               </div>
             </div>
           )
@@ -862,7 +969,7 @@ function ProtectionSettings({
       </div>
       <div className="usage-actions">
         {error && <span role="alert">{error}</span>}
-        {!error && dirty && <span>更改尚未保存</span>}
+        {!error && dirty && <span role="status">更改尚未保存，进度按当前上限显示</span>}
         <div className="spacer" />
         <Button disabled={saving || (!dirty && !bad)} onClick={() => setDraft(newDraft(limits))}>
           撤销更改

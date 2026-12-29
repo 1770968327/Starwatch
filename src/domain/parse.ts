@@ -1,5 +1,5 @@
 import { redditCommunities, releasesWithAnchors } from '../shared/channels'
-import { geekIndex } from './sources'
+import { geekIndex, leiphoneIndex } from './sources'
 import { createHash } from '../rules/crypto'
 import { load } from 'cheerio/slim'
 import { DAY, HOUR, clip, isChinese, norm, type Story, type Source, type Topic } from '../shared/model'
@@ -455,10 +455,66 @@ function redditIndex(raw: string, source: Source, community: string, now: number
   return Array.from(items.values()).sort((a, b) => b.published - a.published)
 }
 
+export function channelAddress(url: URL) {
+  const tg = /^\/(?:s\/)?([A-Za-z][A-Za-z0-9_]{3,31})\/?$/.exec(url.pathname)
+  if (url.hostname === 't.me' && tg && !url.search) {
+    url.pathname = '/s/' + tg[1].toLowerCase()
+    return 'Telegram · ' + tg[1]
+  }
+  const sky = /^\/profile\/([a-z0-9.:-]+)(?:\/rss)?\/?$/i.exec(url.pathname)
+  if (url.hostname === 'bsky.app' && sky && !url.search) {
+    url.pathname = '/profile/' + sky[1] + '/rss'
+    return 'Bluesky · ' + sky[1]
+  }
+  return ''
+}
+function telegram(html: string, source: Source, channel: string, now: number) {
+  const $ = load(html)
+  const posts = new Map<string, Story>()
+  let found = false
+  for (const el of $('.tgme_widget_message[data-post]').slice(-40).toArray()) {
+    const node = $(el)
+    const path = node.attr('data-post') || ''
+    const match = /^([\w]+)\/(\d+)$/.exec(path)
+    if (!match || match[1].toLowerCase() !== channel.toLowerCase()) continue
+    const text = clip(textOf(node.find('.tgme_widget_message_text').last().html() || ''), 3200)
+    const published = Date.parse(node.find('time[datetime]').last().attr('datetime') || '')
+    if (!text || !Number.isFinite(published) || published > now + 60000) continue
+    found = true
+    if (published < now - 45 * DAY || (source.filter && !aiPattern.test(text))) continue
+    const url = 'https://t.me/' + channel.toLowerCase() + '/' + match[2]
+    const title = clip(text, 100)
+    posts.set(url, {
+      id: hash(url),
+      source: source.id,
+      sourceName: source.name,
+      title,
+      summary: text,
+      url,
+      published,
+      lang: isChinese(text) ? 'zh' : 'en',
+      event: eventKey(title),
+      readAt: 0,
+      savedAt: 0,
+      ...classify(title, text, source)
+    })
+  }
+  if (!found) throw Error('没有读到该 Telegram 公开频道的文字消息')
+  return [...posts.values()].sort((a, b) => b.published - a.published)
+}
 export function parseFeed(xml: string, source: Source, now = Date.now()): Story[] {
+  const channel = source.group === 'custom' && /^https:\/\/t\.me\/s\/(\w+)$/i.exec(source.url)
+  if (channel) return telegram(xml, source, channel[1], now)
+  const bluesky =
+    source.group === 'custom' && /^https:\/\/bsky\.app\/profile\/[\w.:-]+\/rss$/i.test(source.url)
   const community = redditCommunities.get(source.id)
   if (community && source.group === 'media') return redditIndex(xml, source, community, now)
-  const indexedGeek = source.id === geekIndex.id && source.url === geekIndex.url
+  const indexedSite =
+    source.id === geekIndex.id && source.url === geekIndex.url
+      ? { label: '极客公园', host: /^https?:\/\/(?:www\.)?geekpark\.net\/?$/i }
+      : source.id === leiphoneIndex.id && source.url === leiphoneIndex.url
+        ? { label: '雷峰网', host: /^https?:\/\/(?:www\.)?leiphone\.com\/?$/i }
+        : undefined
   const release = source.group === 'github'
   const codex = source.id === 'codex'
   if (['aibase', 'deepseek', 'anthropic', 'claude'].includes(source.id)) xml = listing(source, xml)
@@ -493,16 +549,20 @@ export function parseFeed(xml: string, source: Source, now = Date.now()): Story[
     )
       return
     let title = clip(textOf(get('title')), 230)
-    if (indexedGeek) {
+    if (bluesky) {
+      if (!/^https:\/\/bsky\.app\/profile\/[\w.:-]+\/post\/[\w-]+$/.test(url)) return
+      if (!title) title = clip(textOf(get('description')), 100)
+    }
+    if (indexedSite) {
       const publisher = row.children('source').first().attr('url') || ''
       if (
-        !/^https?:\/\/(?:www\.)?geekpark\.net\/?$/i.test(publisher) ||
-        get('source') !== '极客公园' ||
+        !indexedSite.host.test(publisher) ||
+        get('source') !== indexedSite.label ||
         !/^https:\/\/news\.google\.com\/rss\/articles\/[\w-]+(?:\?oc=\d+)?$/.test(url) ||
         !Number.isFinite(Date.parse(get('pubDate')))
       )
         return
-      title = title.replace(/\s*-\s*极客公园$/, '')
+      title = title.replace(/\s*-\s*(?:极客公园|雷峰网)$/, '')
     }
     if (!url || title.length < 2 || result.has(url)) return
     valid++
@@ -527,8 +587,8 @@ export function parseFeed(xml: string, source: Source, now = Date.now()): Story[
     if (!Number.isFinite(published)) published = now
     if (published > now + 6 * HOUR || published < now - 45 * DAY) return
     if (published > now) published = now
-    const desc = indexedGeek ? '' : get('description') || get('summary')
-    const full = indexedGeek ? '' : get('content\\:encoded') || get('content')
+    const desc = indexedSite ? '' : get('description') || get('summary')
+    const full = indexedSite ? '' : get('content\\:encoded') || get('content')
     let body = release ? releaseSummary(full || desc) || summary(desc) : summary(desc)
     if (!release && body.length < 50 && full) {
       const longer = summary(full)

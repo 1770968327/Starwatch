@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useRef } from 'react'
-import { motion } from 'motion/react'
+import { memo, useEffect, useMemo, useState, useRef } from 'react'
+import { useMarker } from './effects'
 import { productName, productSubtitle } from '../../package.json'
 import {
   PanelLeftClose,
@@ -25,9 +25,10 @@ import {
 } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog'
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from './components/ui/command'
-import { cluster, matches, searchable, norm, titleOf } from '../shared/model'
+import { matches, searchable, norm, titleOf } from '../shared/model'
 import { cx, useDesk, IconBtn } from './common'
-import { Tooltip } from './controls'
+import { BlinkMark } from './chrome'
+import { restoreFocus, Tooltip } from './controls'
 const menu = [
   { id: 'brief', text: '新闻简报', icon: BookOpenText },
   { id: 'twitter', text: 'X 关注', icon: AtSign },
@@ -43,23 +44,21 @@ const bottom = [
   { id: 'settings', text: '设置', icon: Settings }
 ] as const
 export function Sidebar({ compact, collapse }: { compact: boolean; collapse: () => void }) {
-  const { page, items, go, data, prefs, tab } = useDesk()
+  const { page, items, go, data, prefs, tab, animated } = useDesk()
   const pushing = page === 'settings' && tab === 'notify'
-  const counts = useMemo(
-    () => ({
+  const marker = useMarker(pushing ? 'push' : page, animated)
+  const highlight = <span ref={marker.ref} aria-hidden className="nav-highlight" />
+  const counts = useMemo(() => {
+    const enabled = new Set(data.sources.filter((s) => s.enabled).map((s) => s.id))
+    return {
       twitter: data.entries.filter(
-        (s) =>
-          s.source.startsWith('x-') &&
-          !s.readAt &&
-          !matches(s, prefs.blocked) &&
-          data.sources.some((src) => src.enabled && src.id === s.source)
+        (s) => s.source.startsWith('x-') && !s.readAt && enabled.has(s.source) && !matches(s, prefs.blocked)
       ).length,
-      saved: cluster(data.entries.filter((s) => s.savedAt)).length,
+      saved: new Set(data.entries.filter((s) => s.savedAt).map((s) => s.event)).size,
       following: items.filter((s) => matches(s, prefs.watches) && !s.readAt).length,
-      sources: data.sources.filter((s) => s.enabled).length
-    }),
-    [data, items, prefs]
-  )
+      sources: enabled.size
+    }
+  }, [data.sources, data.entries, items, prefs.blocked, prefs.watches])
   const Nav = (v: (typeof menu)[number] | (typeof bottom)[number]) => {
     const selected = (v.id === page || (v.id === 'sources' && page === 'twitter-sources')) && !pushing,
       Icon = v.icon
@@ -68,17 +67,14 @@ export function Sidebar({ compact, collapse }: { compact: boolean; collapse: () 
       <Tooltip title={compact ? v.text : null} placement="right" key={v.id}>
         <button
           className={cx('nav-item', selected && 'selected')}
-          onClick={() => go(v.id)}
+          onClick={(event) => {
+            marker.capture(event.currentTarget)
+            go(v.id)
+          }}
           aria-label={v.text}
           aria-current={selected ? 'page' : undefined}
         >
-          {selected && (
-            <motion.span
-              layoutId="nav-highlight"
-              className="nav-highlight"
-              transition={{ type: 'spring', damping: 31, stiffness: 385 }}
-            />
-          )}
+          {selected && highlight}
           <Icon className="nav-icon" size={17} strokeWidth={selected ? 2.05 : 1.75} />
           <span className="nav-label">{v.text}</span>
           {!!count && <span className="nav-count">{count > 99 ? '99+' : count}</span>}
@@ -89,25 +85,19 @@ export function Sidebar({ compact, collapse }: { compact: boolean; collapse: () 
   return (
     <aside className="sidebar">
       <div className="brand">
-        {compact ? (
-          <Tooltip title="展开侧栏" placement="right">
-            <button className="brand-toggle" aria-label="展开侧栏" onClick={collapse}>
-              <img alt="" src="logo.png" />
-              <PanelLeftOpen size={18} />
-            </button>
-          </Tooltip>
-        ) : (
-          <>
-            <img alt="" src="logo.png" />
-            <span className="brand-word">
-              {productName}
-              <b>{productSubtitle}</b>
-            </span>
-            <IconBtn label="收起侧栏" onClick={collapse}>
-              <PanelLeftClose size={16} />
-            </IconBtn>
-          </>
-        )}
+        <BlinkMark animated={animated} />
+        <span className="brand-word">
+          {productName}
+          <b>{productSubtitle}</b>
+        </span>
+        <IconBtn
+          label={compact ? '展开侧栏' : '收起侧栏'}
+          aria-expanded={!compact}
+          className="brand-toggle"
+          onClick={collapse}
+        >
+          {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={16} />}
+        </IconBtn>
       </div>
       <div className="side-scroll">
         <nav aria-label="简报与动态">{menu.slice(0, 5).map(Nav)}</nav>
@@ -121,15 +111,12 @@ export function Sidebar({ compact, collapse }: { compact: boolean; collapse: () 
             className={cx('nav-item', pushing && 'selected')}
             aria-label="推送设置"
             aria-current={pushing ? 'page' : undefined}
-            onClick={() => go('settings', 'notify')}
+            onClick={(event) => {
+              marker.capture(event.currentTarget)
+              go('settings', 'notify')
+            }}
           >
-            {pushing && (
-              <motion.span
-                layoutId="nav-highlight"
-                className="nav-highlight"
-                transition={{ type: 'spring', damping: 31, stiffness: 385 }}
-              />
-            )}
+            {pushing && highlight}
             <Bell className="nav-icon" size={17} strokeWidth={pushing ? 2.05 : 1.75} />
             <span className="nav-label">推送设置</span>
           </button>
@@ -140,15 +127,19 @@ export function Sidebar({ compact, collapse }: { compact: boolean; collapse: () 
   )
 }
 
-export function SearchField({ query }: { query: string }) {
+export const SearchField = memo(function SearchField({ query }: { query: string }) {
   const { search, items, read, go, page, prefs } = useDesk()
   const [open, setOpen] = useState(false),
     [q, setQ] = useState(''),
     [choice, choose] = useState('')
   const field = useRef<HTMLInputElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const origin = useRef<HTMLElement | null>(null)
   const current = page === 'search' ? query : ''
   const text = q.trim()
   function show() {
+    const active = document.activeElement
+    origin.current = active instanceof HTMLElement && active !== document.body ? active : trigger.current
     setQ(current)
     choose(current ? 'all' : '')
     setOpen(true)
@@ -173,11 +164,14 @@ export function SearchField({ query }: { query: string }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [current, open])
+  const needle = norm(text)
+  const searching = open && !!needle
+  const searchIndex = useMemo(() => (searching ? items.map(searchable) : []), [searching, items])
   const found = useMemo(
-    () => (text && open ? items.filter((s) => searchable(s).includes(norm(text))) : []),
-    [items, open, text]
+    () => (needle && open ? items.filter((_, i) => searchIndex[i].includes(needle)) : []),
+    [items, open, needle, searchIndex]
   )
-  const quick = [...menu, ...bottom].filter((m) => !text || norm(m.text).includes(norm(text)))
+  const quick = [...menu, ...bottom].filter((m) => !needle || norm(m.text).includes(needle))
   const suggestions = Array.from(
     new Set([...prefs.watches, 'OpenAI', 'Codex', 'Claude', 'DeepSeek', 'Gemini'])
   ).slice(0, 5)
@@ -188,6 +182,7 @@ export function SearchField({ query }: { query: string }) {
   return (
     <>
       <button
+        ref={trigger}
         className={cx('searchbox', 'search-trigger', !!current && 'has-query')}
         aria-haspopup="dialog"
         aria-label="搜索新闻、来源或话题"
@@ -205,6 +200,10 @@ export function SearchField({ query }: { query: string }) {
           onOpenAutoFocus={(e) => {
             e.preventDefault()
             field.current?.select()
+          }}
+          onCloseAutoFocus={(e) => {
+            restoreFocus(e, origin.current?.isConnected ? origin.current : trigger.current)
+            origin.current = null
           }}
         >
           <DialogTitle className="sr-only">搜索新闻或前往页面</DialogTitle>
@@ -291,4 +290,4 @@ export function SearchField({ query }: { query: string }) {
       </Dialog>
     </>
   )
-}
+})

@@ -38,6 +38,14 @@ await import('./runtime.mjs')
 const results = await Promise.all([
   build({
     ...common,
+    entryPoints: ['src/ui/paint.ts'],
+    outfile: base + 'paint.js',
+    platform: 'browser',
+    target: 'chrome115',
+    format: 'iife'
+  }),
+  build({
+    ...common,
     entryPoints: ['src/rules/api.ts'],
     outfile: '.cache/native/rules.js',
     platform: 'browser',

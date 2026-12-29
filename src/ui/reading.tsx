@@ -1,9 +1,14 @@
-import { AddTwitter, TwitterPanel } from './twitter'
+import { AddTwitter, TwitterPanel, useXActivity } from './twitter'
+import { readChoice, rememberChoice } from './appearance'
+import { InlineTranslation, TranslatedPost } from './inline-translation'
+import { canTranslate } from './excerpt-queue'
+import { originalText, type DailyEntry } from '../shared/daily'
 import { officialProduct, officialX, xIndex, isCompanyX, isExpertX, priorityX } from '../shared/official'
 import { overviewItems, recommend } from '../shared/overview'
+import { rankedFeed } from './editions'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { useDialogs, Button, Popover, Select, Switch } from './controls'
-import { AnimatePresence, motion } from 'motion/react'
+import { useMarker } from './effects'
 import {
   ArrowRight,
   BadgeCheck,
@@ -15,13 +20,13 @@ import {
   BellRing,
   Bookmark,
   BookOpenText,
+  Check,
   CheckCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Layers3,
-  LoaderCircle,
-  Newspaper,
+  Languages,
   Plus,
   Radar,
   RefreshCw,
@@ -39,7 +44,6 @@ import {
   TOPICS,
   timeLabel,
   clock,
-  cluster,
   dateKey,
   dateLabel,
   isChinese,
@@ -53,6 +57,7 @@ import {
 } from '../shared/model'
 import {
   Empty,
+  EmptyFeed,
   ExportButton,
   Header,
   IconBtn,
@@ -63,26 +68,29 @@ import {
   Save,
   SyncHint,
   cx,
-  ease,
   members,
   uniqueSources,
+  useStoryContext,
   useDesk
 } from './common'
 
 function Cover({ slides }: { slides: Cluster[] }) {
   const { now, read } = useDesk()
   const [index, setIndex] = usePageState('hero', 0)
+  const [direction, setDirection] = useState<'next' | 'prev'>()
   const current = index % Math.max(1, slides.length)
   const s = slides[current]
   if (!s) return null
   function advance(n: number) {
+    if (!n || slides.length < 2) return
+    setDirection(n > 0 ? 'next' : 'prev')
     setIndex((current + n + slides.length) % slides.length)
   }
   return (
     <section className="headlines" aria-label="焦点报道">
       <div
         className="hero"
-        aria-label="焦点报道"
+        data-shift={direction}
         onKeyDown={(e) => {
           if (e.altKey) return
           if (e.key === 'ArrowLeft') advance(-1)
@@ -109,15 +117,8 @@ function Cover({ slides }: { slides: Cluster[] }) {
                   ? '官方更新'
                   : '焦点报道'}
           </span>
-          <AnimatePresence initial={false}>
-            <motion.div
-              key={s.id}
-              className="hero-text"
-              initial={{ opacity: 0, x: 9 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -10 }}
-              transition={{ duration: 0.16, ease }}
-            >
+          <div className="hero-caption" aria-live="polite" aria-atomic="true">
+            <div key={s.id} className="hero-text">
               <h2 className={titleOf(s).length > (isChinese(titleOf(s)) ? 28 : 53) ? 'long' : ''}>
                 {titleOf(s)}
               </h2>
@@ -132,21 +133,24 @@ function Cover({ slides }: { slides: Cluster[] }) {
                   </>
                 )}
               </div>
-            </motion.div>
-          </AnimatePresence>
+            </div>
+          </div>
         </button>
-        <div className="pager">
-          {slides.map((entry, i) => (
-            <button
-              aria-label={'焦点报道 ' + (i + 1)}
-              key={entry.id}
-              aria-pressed={current === i}
-              onClick={() => setIndex(i)}
-            >
-              <span />
-            </button>
-          ))}
-        </div>
+        {slides.length > 1 && (
+          <div className="pager" role="group" aria-label="切换焦点报道">
+            {slides.map((entry, i) => (
+              <button
+                aria-label={'焦点报道 ' + (i + 1)}
+                key={entry.id}
+                aria-pressed={current === i}
+                title={titleOf(entry)}
+                onClick={() => advance(i - current)}
+              >
+                <span />
+              </button>
+            ))}
+          </div>
+        )}
         {slides.length > 1 && (
           <div className="slide-btns">
             <button aria-label="上一条焦点" onClick={() => advance(-1)}>
@@ -165,7 +169,7 @@ function Cover({ slides }: { slides: Cluster[] }) {
               <button key={entry.id} onClick={() => read(entry, slides)} title={titleOf(entry)}>
                 <span className="short-source">
                   <SourceIcon id={entry.source} name={entry.sourceName} size={15} />
-                  {xIndex.get(entry.source)?.name || entry.sourceName}
+                  <span className="truncate">{xIndex.get(entry.source)?.name || entry.sourceName}</span>
                   <span>{timeLabel(entry, now)}</span>
                 </span>
                 <strong>{titleOf(entry)}</strong>
@@ -179,13 +183,12 @@ function Cover({ slides }: { slides: Cluster[] }) {
 }
 function Trend({ points, index }: { points: number[]; index: number }) {
   const max = Math.max(...points, 2)
-  const a = [0, ...points]
-  const plot = a.map((v, i) => [+((i * 83) / (a.length - 1)).toFixed(2), 23 - (v / max) * 20])
+  const plot = points.map((v, i) => [+((i * 81) / (points.length - 1)).toFixed(2), 23 - (v / max) * 20])
   const d = plot.slice(1).reduce((s, [x, y], i) => {
     const [x0, y0] = plot[i],
       m = (x + x0) / 2
     return s + ' C ' + m + ' ' + y0 + ', ' + m + ' ' + y + ', ' + x + ' ' + y
-  }, 'M 0 23')
+  }, 'M 0 ' + plot[0][1])
   return (
     <svg width="84" height="27" viewBox="0 0 84 27" className="spark" aria-hidden="true">
       <defs>
@@ -194,11 +197,10 @@ function Trend({ points, index }: { points: number[]; index: number }) {
           <stop offset="100%" stopColor="currentColor" stopOpacity=".01" />
         </linearGradient>
       </defs>
-      <path d={d + ' L83 26 L0 26Z'} fill={'url(#spark' + index + ')'} />
-      <motion.path
-        initial={{ pathLength: 0 }}
-        animate={{ pathLength: 1 }}
-        transition={{ duration: 0.7, delay: 0.07 * index }}
+      <path d={d + ' L81 26 L0 26Z'} fill={'url(#spark' + index + ')'} />
+      <path
+        pathLength={1}
+        className="spark-line"
         d={d}
         stroke="currentColor"
         fill="none"
@@ -206,6 +208,7 @@ function Trend({ points, index }: { points: number[]; index: number }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      <circle cx="81" cy={plot[plot.length - 1][1]} r="2.4" fill="currentColor" />
     </svg>
   )
 }
@@ -255,7 +258,7 @@ function Trends() {
             >
               <b>{String(i + 1).padStart(2, '0')}</b>
               <strong>{word}</strong>
-              <Trend points={stat.values} index={i} />
+              <Trend key={period} points={stat.values} index={i} />
               <span>{stat.total}</span>
             </button>
           ))}
@@ -267,29 +270,24 @@ function Trends() {
   )
 }
 function WatchList() {
-  const { data, prefs, viewAccount, now, go } = useDesk()
-  const accounts = useMemo(
-    () =>
-      data.sources
-        .filter((s) => s.group === 'twitter' && s.enabled)
-        .map((source) => {
-          const posts = data.entries.filter(
-            (item) => item.source === source.id && !matches(item, prefs.blocked)
-          )
-          const latest = posts.reduce((max, s) => Math.max(max, s.published), 0)
-          const unread = posts.filter((x) => !x.readAt).length
-          return {
-            source,
-            name: xIndex.get(source.id)?.name || source.name,
-            latest,
-            unread,
-            priority: priorityX(source)
-          }
-        })
-        .sort((a, b) => Number(b.priority) - Number(a.priority) || b.latest - a.latest)
-        .slice(0, 6),
-    [data, prefs.blocked]
-  )
+  const { data, viewAccount, now, go } = useDesk()
+  const { bySource } = useXActivity()
+  const accounts = useMemo(() => {
+    return data.sources
+      .filter((s) => s.group === 'twitter' && s.enabled)
+      .map((source) => {
+        const { latest = 0, unread = 0 } = bySource.get(source.id) || {}
+        return {
+          source,
+          name: xIndex.get(source.id)?.name || source.name,
+          latest,
+          unread,
+          priority: priorityX(source)
+        }
+      })
+      .sort((a, b) => Number(b.priority) - Number(a.priority) || b.latest - a.latest)
+      .slice(0, 6)
+  }, [data.sources, bySource])
   if (!accounts.length) return null
   return (
     <aside className="watch-list">
@@ -307,6 +305,9 @@ function WatchList() {
           key={source.id}
           className={cx('account-line', unread > 0 && 'has-posts', !!source.error && 'has-error')}
           aria-label={'查看 ' + name + ' 的 X 帖文'}
+          aria-description={
+            unread + ' 条未读' + (priority ? '，高优先级推送' : '') + (source.error ? '，同步异常' : '')
+          }
           title={
             source.name +
             (source.error ? ' · ' + source.error : latest ? ' · 最新帖文 ' + ago(latest, now) : ' · 暂无帖文')
@@ -377,19 +378,179 @@ function Rail() {
     </aside>
   )
 }
+// Loading the next 30 rows should not reconstruct the rows already on screen.
+const StoryRow = React.memo(function StoryRow({
+  s,
+  previous,
+  autoTranslate,
+  brief,
+  dense,
+  resting,
+  clearResting,
+  openStory
+}: {
+  s: Cluster
+  previous?: Cluster
+  autoTranslate?: boolean
+  brief?: DailyEntry
+  dense: boolean
+  resting: boolean
+  clearResting: () => void
+  openStory: (event: React.MouseEvent<HTMLButtonElement>, story: Cluster) => void
+}) {
+  const { page, prefs } = useStoryContext()
+  const summary = summaryOf(s),
+    post = s.source.startsWith('x-'),
+    n = uniqueSources(s)
+  const watched = matches(s, prefs.watches)
+  const timeline = page === 'timeline' || page === 'history'
+  const stamp = page === 'history' ? s.openedAt || s.readAt : s.published
+  const dayBreak =
+    timeline &&
+    (!previous ||
+      dateKey(stamp) !==
+        dateKey(page === 'history' ? previous.openedAt || previous.readAt : previous.published))
+  const text = page === 'twitter' && post && s.lang === 'en' ? originalText(s) : ''
+  const headline = autoTranslate && text && brief?.original === text && !s.translated ? brief.title : ''
+  const saved =
+    s.translationKind === 'local' && s.localFormat === 'post' && s.translated
+      ? [s.translated, s.synopsis].filter(Boolean).join('\n')
+      : undefined
+  const render = (copy?: React.ReactNode, controls?: React.ReactNode) => (
+    <>
+      {dayBreak && <div className="date-break">{dateLabel(stamp, true)}</div>}
+      <article
+        data-story={s.id}
+        data-reader-return={resting || undefined}
+        onPointerMove={resting ? clearResting : undefined}
+        data-source={s.source}
+        className={cx('story', !!s.readAt && 'seen', timeline && 'timeline-story')}
+      >
+        {timeline && (
+          <time>
+            {page === 'history' || !s.precision ? clock(stamp) : s.precision === 'day' ? '当日' : '收录'}
+          </time>
+        )}
+        <button className="story-body" onClick={(event) => openStory(event, s)}>
+          <div className="story-inner">
+            <div className="story-meta">
+              <Info s={s} />
+              {s.xReply && (
+                <span className="official-label" title={s.xReply.context}>
+                  本人回复{s.xReply.to ? ' @' + s.xReply.to : ''}
+                </span>
+              )}
+              {!!s.xComments?.length && (
+                <span className="category-name">{s.xComments.length} 条社区评论</span>
+              )}
+              {isCompanyX(s.source) ? (
+                <span
+                  className="official-label x-priority"
+                  title={officialX(s.source) ? '官方 X 动态，最高优先级' : '官方 X 动态'}
+                >
+                  <Zap size={12} fill="currentColor" />
+                  官方
+                </span>
+              ) : isExpertX(s.source) ? (
+                <span className="category-name">核心人物</span>
+              ) : !post && officialProduct(s) ? (
+                <span className="official-label">官方</span>
+              ) : (
+                !post && <span className="category-name">{s.topic}</span>
+              )}
+              {s.source === 'github-picks' && (
+                <span className="github-kind">{issueKinds.find((kind) => s.tags.includes(kind))}</span>
+              )}
+              {headline && <span className="translated">早报要点</span>}
+              {s.translated && s.localFormat !== 'original' && (
+                <span className="translated">
+                  {s.translationKind === 'local'
+                    ? s.localFormat === 'post'
+                      ? '本地翻译'
+                      : s.localFormat === 'extract'
+                        ? '本地摘录'
+                        : '本地摘译'
+                    : '中文摘要'}
+                </span>
+              )}
+              {watched && <span className="follow-match">关注</span>}
+              {n > 1 && (
+                <span
+                  className="related-hint"
+                  title={members(s)
+                    .map((m) => m.sourceName)
+                    .join('、')}
+                >
+                  <Layers3 size={12} />
+                  {n} 家来源
+                </span>
+              )}
+            </div>
+            {post && s.xReply?.context && <p className="reply-context truncate">上文 · {s.xReply.context}</p>}
+            {copy ? (
+              <>
+                {headline && <h3 title={brief?.body}>{headline}</h3>}
+                {!saved && s.translated && s.localFormat !== 'original' && (
+                  <>
+                    <h3>{s.translated}</h3>
+                    {!dense && s.synopsis && <p>{s.synopsis}</p>}
+                  </>
+                )}
+                {copy}
+              </>
+            ) : post && !s.translated && !s.xArticle ? (
+              <h3 className="tweet-body">{s.summary || s.title}</h3>
+            ) : (
+              <>
+                <h3>
+                  {s.score >= prefs.threshold && !officialX(s.source) && (
+                    <span className="important" title="重点报道">
+                      重点
+                    </span>
+                  )}
+                  {titleOf(s)}
+                </h3>
+                {!dense && summary && summary !== titleOf(s) && (
+                  <p>
+                    {s.xArticle && summary.startsWith(s.title)
+                      ? summary.slice(s.title.length).trim()
+                      : summary}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          {!dense && <Photo s={s} />}
+        </button>
+        <Save s={s} />
+        {controls}
+      </article>
+    </>
+  )
+  if (!text || !canTranslate(text)) return render()
+  if (!autoTranslate) return render(undefined, <InlineTranslation key={text} postId={s.id} text={text} />)
+  return (
+    <TranslatedPost postId={s.id} text={text} key={text} saved={saved}>
+      {render}
+    </TranslatedPost>
+  )
+})
+
 const issueKinds = ['版本发布', '代码合并', '研究项目']
 function Filters({
   base,
   home = false,
   slides,
+  posts,
   scope
 }: {
   base: Cluster[]
+  posts?: { automatic: boolean; toggle: () => void; cards: Map<string, DailyEntry> }
   scope?: string
   home?: boolean
   slides?: Cluster[]
 }) {
-  const { page, mark, prefs, read, notify, now } = useDesk()
+  const { page, mark, prefs, read, notify, now, animated, editions, groupStories } = useDesk()
   const modal = useDialogs()
   const twitter = page === 'twitter'
   const tabs = twitter
@@ -397,7 +558,7 @@ function Filters({
     : home
       ? ['推荐', 'X 动态', '官方更新', '最新', '未读']
       : ['最新', '未读', '推荐']
-  const [dense, setDense] = useState(() => localStorage.getItem('starwatch.density') === 'compact')
+  const [dense, setDense] = useState(() => readChoice('starwatch.density') === 'compact')
   const key = twitter ? 'posts:' + scope + ':' : 'feed:'
   const [order, setOrder] = usePageState(key + 'order', tabs[0])
   const [source, setSource] = usePageState(key + 'source', ''),
@@ -406,17 +567,20 @@ function Filters({
     [high, setHigh] = usePageState(key + 'high', false)
   const [show, setShow] = useState(false),
     [limit, setLimit] = usePageState(key + 'limit', 22)
+  const marker = useMarker(order, animated)
   const sources = useMemo(
     () =>
-      [...new Map(base.flatMap(members).map((s) => [s.source, s.sourceName]))].sort((a, b) =>
-        a[1].localeCompare(b[1], 'zh-CN')
-      ),
-    [base]
+      twitter || (!show && !source)
+        ? []
+        : [...new Map(base.flatMap(members).map((s) => [s.source, s.sourceName]))].sort((a, b) =>
+            a[1].localeCompare(b[1], 'zh-CN')
+          ),
+    [base, twitter, show, source]
   )
   const selected = useMemo(() => {
     let pool = base
     if (source || category || lang)
-      pool = cluster(
+      pool = groupStories(
         base
           .flatMap(members)
           .filter(
@@ -429,13 +593,13 @@ function Filters({
     if (home) {
       if (order === 'X 动态') pool = pool.filter((s) => s.source.startsWith('x-'))
       else if (order === '官方更新')
-        pool = cluster(pool.flatMap(members).filter((s) => !s.source.startsWith('x-') && officialProduct(s)))
+        pool = groupStories(
+          pool.flatMap(members).filter((s) => !s.source.startsWith('x-') && officialProduct(s))
+        )
       else if (order === '推荐') {
+        if (!source && !category && !lang && !high)
+          return slides?.length ? editions.belowCover() : editions.home()
         pool = overviewItems(pool, now)
-        if (!source && !category && !lang && !high && slides?.length && pool.length > slides.length) {
-          const seen = new Set(slides.flatMap(members).map((m) => m.id))
-          pool = pool.filter((s) => !seen.has(s.id))
-        }
       }
     }
     if (high) pool = pool.filter((s) => s.score >= prefs.threshold)
@@ -445,37 +609,48 @@ function Filters({
     if (page === 'saved') return [...pool].sort((a, b) => b.savedAt - a.savedAt)
     if (order === '推荐') {
       const first = home ? recommend(pool, 24, now, prefs) : selectTop(pool, 20, now, prefs)
-      const ids = new Set(first.map((s) => s.id))
-      return [...first, ...pool.filter((s) => !ids.has(s.id)).sort((a, b) => b.published - a.published)]
+      return rankedFeed(pool, first)
     }
     return [...pool].sort((a, b) => b.published - a.published)
-  }, [base, source, category, lang, high, order, prefs, page, now, home, slides])
+  }, [base, source, category, lang, high, order, prefs, page, now, home, slides, editions, groupStories])
   const count = Number(!!source) + Number(!!category) + Number(!!lang) + Number(high)
   const filterKey = JSON.stringify([source, category, lang, high, order])
   const lastFilter = useRef(filterKey)
   const listRef = useRef<HTMLDivElement>(null)
+  const refinements = useRef<HTMLDivElement>(null)
+  const filterTrigger = useRef<HTMLButtonElement>(null)
   const pointerOrigin = useRef<HTMLButtonElement | null>(null)
   const [restingStory, setRestingStory] = useState<string>()
   // A pointer click must not become a keyboard selection when Escape closes the reader.
   // Keep a separate anchor so J/K can still continue from the article just read.
-  const openStory = (event: React.MouseEvent<HTMLButtonElement>, story: Cluster) => {
-    if (event.detail > 0) {
-      pointerOrigin.current = event.currentTarget
-      event.currentTarget.blur()
-      setRestingStory(story.id)
-    }
-    read(story, selected)
-  }
+  const clearResting = React.useCallback(() => setRestingStory(undefined), [])
+  // Keep a stable opener while always using the latest committed sort/filter.
+  const queue = useRef(selected)
+  React.useLayoutEffect(() => {
+    queue.current = selected
+  }, [selected])
+  const openStory = React.useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>, story: Cluster) => {
+      if (event.detail > 0) {
+        pointerOrigin.current = event.currentTarget
+        event.currentTarget.blur()
+        setRestingStory(story.id)
+      }
+      read(story, queue.current)
+    },
+    [read]
+  )
   useEffect(() => {
     if (lastFilter.current !== filterKey) {
       lastFilter.current = filterKey
       setLimit(22)
-      if (listRef.current && listRef.current.getBoundingClientRect().top < 100)
-        listRef.current?.scrollIntoView({ block: 'start' })
+      const anchor = refinements.current || listRef.current
+      if (anchor && anchor.getBoundingClientRect().top < 100) anchor.scrollIntoView({ block: 'start' })
     }
   }, [filterKey, setLimit])
   useEffect(() => {
     const move = (event: KeyboardEvent) => {
+      if (!['j', 'k', 'ArrowDown', 'ArrowUp'].includes(event.key)) return
       if (
         event.ctrlKey ||
         event.altKey ||
@@ -496,8 +671,9 @@ function Filters({
           : event.key === 'k' || (body && event.key === 'ArrowUp')
             ? -1
             : 0
+      if (!direction) return
       const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>('.story-body') || [])
-      if (!direction || !rows.length) return
+      if (!rows.length) return
       const anchor = body || (event.target === document.body ? pointerOrigin.current : null)
       const index = rows.indexOf(anchor as HTMLElement)
       pointerOrigin.current = null
@@ -516,7 +692,7 @@ function Filters({
     window.addEventListener('keydown', move)
     return () => window.removeEventListener('keydown', move)
   }, [])
-  const unread = selected.filter((s) => !s.readAt)
+  const unread = useMemo(() => selected.filter((s) => !s.readAt), [selected])
   const reset = () => {
     setSource('')
     setCategory('')
@@ -524,6 +700,28 @@ function Filters({
     setHigh(false)
     setOrder(tabs[0])
   }
+  const refinement = (label: string, clear: () => void) => (
+    <button
+      aria-label={'移除筛选 ' + label}
+      title={'移除筛选 ' + label}
+      onClick={(e) => {
+        if (!e.detail) {
+          const { nextElementSibling: next, previousElementSibling: prev } = e.currentTarget
+          const target =
+            next instanceof HTMLButtonElement
+              ? next
+              : prev instanceof HTMLButtonElement
+                ? prev
+                : filterTrigger.current
+          target?.focus({ preventScroll: true })
+        }
+        clear()
+      }}
+    >
+      <span className="truncate">{label}</span>
+      <X size={12} aria-hidden />
+    </button>
+  )
   const filterPanel = (
     <div className="filter-panel">
       <div className="split">
@@ -568,7 +766,7 @@ function Filters({
       </label>
       <div className="split">
         <span>仅看重要报道（≥ {prefs.threshold}）</span>
-        <Switch size="small" checked={high} onChange={setHigh} />
+        <Switch aria-label="仅看重要报道" size="small" checked={high} onChange={setHigh} />
       </div>
       <Button variant="default" onClick={() => setShow(false)}>
         查看 {selected.length} 条报道
@@ -584,31 +782,41 @@ function Filters({
             <span>{selected.length}</span>
           </h2>
         ) : (
-          <div className="feed-tabs" aria-label="排序方式">
+          <div className="feed-tabs" role="group" aria-label="排序方式">
             {tabs.map((item) => (
               <button
                 key={item}
                 className={order === item ? 'active' : ''}
                 aria-pressed={order === item}
-                onClick={() => setOrder(item)}
+                onClick={() => {
+                  if (twitter && order !== item) setLimit(22)
+                  setOrder(item)
+                }}
               >
                 {item}
-                {item === order && (
-                  <motion.span
-                    layoutId="feed-tab"
-                    transition={{ type: 'spring', stiffness: 430, damping: 37 }}
-                  />
-                )}
+                {item === order && <span aria-hidden ref={marker.ref} />}
               </button>
             ))}
           </div>
         )}
         <div className="actions">
+          {posts && (
+            <button
+              type="button"
+              className="x-auto-translate"
+              aria-pressed={posts.automatic}
+              title="仅翻译已加载的英文帖文和回复，在本机完成，不消耗 Codex 额度"
+              onClick={posts.toggle}
+            >
+              <Languages size={15} aria-hidden />
+              自动翻译
+            </button>
+          )}
           <IconBtn
             label={dense ? '显示摘要和图片' : '切换紧凑列表'}
             aria-pressed={dense}
             onClick={() => {
-              localStorage.setItem('starwatch.density', dense ? 'detail' : 'compact')
+              rememberChoice('starwatch.density', dense ? 'detail' : 'compact')
               setDense(!dense)
             }}
           >
@@ -634,13 +842,12 @@ function Filters({
             </IconBtn>
           )}
           {!twitter && (
-            <Popover
-              content={filterPanel}
-
-              open={show}
-              onOpenChange={setShow}
-            >
-              <button className={cx('filter-trigger', !!count && 'active')} aria-label="筛选新闻">
+            <Popover content={filterPanel} open={show} onOpenChange={setShow}>
+              <button
+                ref={filterTrigger}
+                className={cx('filter-trigger', !!count && 'active')}
+                aria-label="筛选新闻"
+              >
                 <SlidersHorizontal size={15} />
                 筛选{count ? ' ' + count : ''}
               </button>
@@ -648,6 +855,15 @@ function Filters({
           )}
         </div>
       </div>
+      {!!count && !twitter && (
+        <div ref={refinements} className="feed-refinements" role="group" aria-label="已选筛选条件">
+          {source && refinement(sources.find(([id]) => id === source)?.[1] || source, () => setSource(''))}
+          {category && refinement(category, () => setCategory(''))}
+          {lang && refinement(lang === 'zh' ? '中文' : '英文', () => setLang(''))}
+          {high && refinement('重点 ≥ ' + prefs.threshold, () => setHigh(false))}
+          <span role="status">{selected.length} 条匹配</span>
+        </div>
+      )}
       {!selected.length ? (
         <Empty
           title={order === '未读' ? '没有未读新闻' : '没有符合条件的报道'}
@@ -661,129 +877,19 @@ function Filters({
             className={cx('news-list', !home && 'wide', dense && 'dense')}
             data-density={dense ? 'compact' : 'detail'}
           >
-            {selected.slice(0, limit).map((s, i) => {
-              const summary = summaryOf(s),
-                post = s.source.startsWith('x-'),
-                n = uniqueSources(s)
-              const watched = matches(s, prefs.watches)
-              const timeline = page === 'timeline' || page === 'history'
-              const stamp = page === 'history' ? s.openedAt || s.readAt : s.published
-              const dayBreak =
-                timeline &&
-                (i === 0 ||
-                  dateKey(stamp) !==
-                    dateKey(
-                      page === 'history'
-                        ? selected[i - 1].openedAt || selected[i - 1].readAt
-                        : selected[i - 1].published
-                    ))
-              return (
-                <React.Fragment key={s.id}>
-                  {dayBreak && <div className="date-break">{dateLabel(stamp, true)}</div>}
-                  <article
-                    data-story={s.id}
-                    data-reader-return={restingStory === s.id || undefined}
-                    onPointerMove={restingStory === s.id ? () => setRestingStory(undefined) : undefined}
-                    data-source={s.source}
-                    className={cx('story', !!s.readAt && 'seen', timeline && 'timeline-story')}
-                  >
-                    {timeline && (
-                      <time>
-                        {page === 'history' || !s.precision
-                          ? clock(stamp)
-                          : s.precision === 'day'
-                            ? '当日'
-                            : '收录'}
-                      </time>
-                    )}
-                    <button className="story-body" onClick={(event) => openStory(event, s)}>
-                      <div className="story-inner">
-                        <div className="story-meta">
-                          <Info s={s} />
-                          {s.xReply && (
-                            <span className="official-label" title={s.xReply.context}>
-                              本人回复{s.xReply.to ? ' @' + s.xReply.to : ''}
-                            </span>
-                          )}
-                          {!!s.xComments?.length && (
-                            <span className="category-name">{s.xComments.length} 条社区评论</span>
-                          )}
-                          {isCompanyX(s.source) ? (
-                            <span
-                              className="official-label x-priority"
-                              title={officialX(s.source) ? '官方 X 动态，最高优先级' : '官方 X 动态'}
-                            >
-                              <Zap size={12} fill="currentColor" />
-                              官方
-                            </span>
-                          ) : isExpertX(s.source) ? (
-                            <span className="category-name">核心人物</span>
-                          ) : !post && officialProduct(s) ? (
-                            <span className="official-label">官方</span>
-                          ) : (
-                            !post && <span className="category-name">{s.topic}</span>
-                          )}
-                          {s.source === 'github-picks' && (
-                            <span className="github-kind">
-                              {issueKinds.find((kind) => s.tags.includes(kind))}
-                            </span>
-                          )}
-                          {s.translated && s.localFormat !== 'original' && (
-                            <span className="translated">
-                              {s.translationKind === 'local'
-                                ? s.localFormat === 'post'
-                                  ? '本地翻译'
-                                  : s.localFormat === 'extract'
-                                    ? '本地摘录'
-                                    : '本地摘译'
-                                : '中文摘要'}
-                            </span>
-                          )}
-                          {watched && <span className="follow-match">关注</span>}
-                          {n > 1 && (
-                            <span
-                              className="related-hint"
-                              title={members(s)
-                                .map((m) => m.sourceName)
-                                .join('、')}
-                            >
-                              <Layers3 size={12} />
-                              {n} 家来源
-                            </span>
-                          )}
-                        </div>
-                        {post && s.xReply?.context && (
-                          <p className="reply-context truncate">上文 · {s.xReply.context}</p>
-                        )}
-                        {post && !s.translated && !s.xArticle ? (
-                          <h3 className="tweet-body">{s.summary || s.title}</h3>
-                        ) : (
-                          <>
-                            <h3>
-                              {s.score >= prefs.threshold && !officialX(s.source) && (
-                                <span className="important" title="重点报道">
-                                  重点
-                                </span>
-                              )}
-                              {titleOf(s)}
-                            </h3>
-                            {!dense && summary && summary !== titleOf(s) && (
-                              <p>
-                                {s.xArticle && summary.startsWith(s.title)
-                                  ? summary.slice(s.title.length).trim()
-                                  : summary}
-                              </p>
-                            )}
-                          </>
-                        )}
-                      </div>
-                      {!dense && <Photo s={s} />}
-                    </button>
-                    <Save s={s} />
-                  </article>
-                </React.Fragment>
-              )
-            })}
+            {selected.slice(0, limit).map((s, i) => (
+              <StoryRow
+                key={s.id}
+                s={s}
+                previous={selected[i - 1]}
+                autoTranslate={posts?.automatic}
+                brief={posts?.cards.get(s.id)}
+                dense={dense}
+                resting={restingStory === s.id}
+                clearResting={clearResting}
+                openStory={openStory}
+              />
+            ))}
           </div>
           {selected.length > limit ? (
             <button className="more" onClick={() => setLimit((l) => l + 30)}>
@@ -798,8 +904,14 @@ function Filters({
   )
 }
 export function TwitterPage() {
-  const { data, prefs, go, sync } = useDesk()
+  const { data, prefs, go, sync, groupStories } = useDesk()
   const [id, setId] = usePageState('twitter', '')
+  const [automatic, setAutomatic] = useState(() => readChoice('blink.x.autoTranslate') !== '0')
+  const cards = useMemo(() => new Map(data.daily?.cards.map((c) => [c.id, c])), [data.daily])
+  function toggle() {
+    rememberChoice('blink.x.autoTranslate', automatic ? '0' : '1')
+    setAutomatic(!automatic)
+  }
   const sources = useMemo(
     () => data.sources.filter((s) => s.enabled && s.group === 'twitter'),
     [data.sources]
@@ -810,8 +922,8 @@ export function TwitterPage() {
     return data.entries.filter((s) => ids.has(s.source))
   }, [data.entries, sources, selected])
   const list = useMemo(
-    () => cluster(messages.filter((s) => !matches(s, prefs.blocked))),
-    [messages, prefs.blocked]
+    () => groupStories(messages.filter((s) => !matches(s, prefs.blocked))),
+    [messages, prefs.blocked, groupStories]
   )
   const manage = () => go('twitter-sources')
   return (
@@ -826,7 +938,12 @@ export function TwitterPage() {
         <div className="min-w-0">
           {list.length ? (
             <div className="single-column">
-              <Filters key={selected?.id || 'all'} base={list} scope={selected?.id || 'all'} />
+              <Filters
+                key={selected?.id || 'all'}
+                base={list}
+                scope={selected?.id || 'all'}
+                posts={{ automatic, toggle, cards }}
+              />
             </div>
           ) : (
             <Empty
@@ -869,14 +986,10 @@ export function TwitterPage() {
   )
 }
 export function Home() {
-  const { items, now, prefs, go, sync, refresh } = useDesk()
-  const [cover, setCover] = useState(() => localStorage.getItem('starwatch.hideCover') !== '1')
-  const [rail, setRail] = useState(() => localStorage.getItem('starwatch.hideRail') !== '1')
-  const slides = useMemo(() => {
-    const pool = overviewItems(items, now)
-    const fresh = pool.filter((s) => s.published > now - 3 * DAY && s.published <= now + 60000)
-    return recommend(fresh.length ? fresh : pool, 3, now, prefs, true)
-  }, [items, now, prefs])
+  const { items, now, editions, go } = useDesk()
+  const [cover, setCover] = useState(() => readChoice('starwatch.hideCover') !== '1')
+  const [rail, setRail] = useState(() => readChoice('starwatch.hideRail') !== '1')
+  const slides = cover ? editions.slides() : []
   return (
     <>
       <Header title="今日速览" sub={dateLabel(now, true)}>
@@ -886,7 +999,7 @@ export function Home() {
               label={cover ? '隐藏焦点报道' : '显示焦点报道'}
               onClick={() => {
                 setCover(!cover)
-                localStorage.setItem('starwatch.hideCover', cover ? '1' : '0')
+                rememberChoice('starwatch.hideCover', cover ? '1' : '0')
               }}
             >
               {cover ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -896,7 +1009,7 @@ export function Home() {
               aria-pressed={rail}
               onClick={() => {
                 setRail(!rail)
-                localStorage.setItem('starwatch.hideRail', rail ? '1' : '0')
+                rememberChoice('starwatch.hideRail', rail ? '1' : '0')
               }}
             >
               <PanelRight size={16} />
@@ -911,21 +1024,7 @@ export function Home() {
       </Header>
       <SyncHint />
       {!items.length ? (
-        <Empty
-          icon={sync ? <LoaderCircle className="spin" /> : <Newspaper />}
-          title={sync ? '正在读取新闻' : '暂时没有新闻'}
-          desc={sync ? '首次同步会花一点时间。' : '检查网络连接，或前往订阅源查看可用来源。'}
-          action={
-            !sync && (
-              <div className="actions">
-                <Button onClick={() => go('sources')}>订阅源</Button>
-                <Button variant="default" onClick={refresh}>
-                  重新同步
-                </Button>
-              </div>
-            )
-          }
-        />
+        <EmptyFeed />
       ) : (
         <div className={cx('home-grid', !rail && 'reading-only')}>
           <div className="home-main">
@@ -947,13 +1046,13 @@ export function Home() {
   )
 }
 export function NewsPage({ query }: { query: string }) {
-  const { items, data, page, prefs, go, update, search, run, reload } = useDesk()
+  const { items, data, page, prefs, go, update, search, run, reload, sync, notify, groupStories } = useDesk()
   const modal = useDialogs()
   const [word, setWord] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const list = useMemo(() => {
-    if (page === 'saved') return cluster(data.entries.filter((s) => s.savedAt))
-    if (page === 'history') return cluster(data.entries.filter((s) => s.openedAt))
+    if (page === 'saved') return groupStories(data.entries.filter((s) => s.savedAt))
+    if (page === 'history') return groupStories(data.entries.filter((s) => s.openedAt))
     if (page === 'following') return items.filter((s) => members(s).some((x) => matches(x, prefs.watches)))
     if (page === 'search') {
       const parts = norm(query).split(' ')
@@ -966,7 +1065,7 @@ export function NewsPage({ query }: { query: string }) {
     }
     if (page === 'timeline') return items
     return items.filter((s) => s.topic === page)
-  }, [page, query, items, data.entries, prefs.watches])
+  }, [page, query, items, data.entries, prefs.watches, groupStories])
   const name =
     page === 'saved'
       ? '我的收藏'
@@ -980,9 +1079,39 @@ export function NewsPage({ query }: { query: string }) {
               ? '搜索结果'
               : page
   const watch = page === 'following'
+  const subscribed = useMemo(() => new Set(prefs.watches.map(norm)), [prefs.watches])
+  const duplicate = !!word.trim() && subscribed.has(norm(word))
+  const full = prefs.watches.length >= 40
+  const [searching, setSearching] = useState(false)
+  const [onlyRadar, setOnlyRadar] = useState(false)
+  const selected = prefs.searches
+  const radarRows = useMemo(
+    () =>
+      watch && selected.length
+        ? list.filter((s) => members(s).some((r) => r.source.startsWith('rss-search-')))
+        : [],
+    [watch, selected.length, list]
+  )
+  const shown = watch && onlyRadar && selected.length ? radarRows : list
+  const searchSources = data.sources.filter((s) => s.searchTerm)
+  async function searchNow() {
+    setSearching(true)
+    try {
+      await run(async () => {
+        const result = await window.tide.refresh('search')
+        setOnlyRadar(true)
+        notify(
+          '搜索完成，新增 ' + result.added + ' 条，失败 ' + result.failed + ' 个关键词',
+          result.failed ? 'info' : 'success'
+        )
+      })
+    } finally {
+      setSearching(false)
+    }
+  }
   async function add(v: string) {
     const w = v.trim()
-    if (!w || prefs.watches.map(norm).includes(norm(w))) return
+    if (!w || subscribed.has(norm(w)) || full) return
     if (await update({ watches: [...prefs.watches, w] })) setWord('')
   }
   return (
@@ -991,11 +1120,11 @@ export function NewsPage({ query }: { query: string }) {
         title={name}
         sub={
           page === 'search' ? (
-            <span className="query-label">
-              “{query}” · {list.length} 条
+            <span className="query-label" title={query}>
+              <span className="truncate">“{query}”</span> · {list.length} 条
             </span>
           ) : (
-            list.length + ' 条报道'
+            shown.length + ' 条报道'
           )
         }
       >
@@ -1025,7 +1154,7 @@ export function NewsPage({ query }: { query: string }) {
             提醒设置
           </Button>
         )}
-        {page === 'search' && !prefs.watches.map(norm).includes(norm(query)) && query.length <= 40 && (
+        {page === 'search' && !full && !subscribed.has(norm(query)) && query.length <= 40 && (
           <Button icon={<Plus size={16} />} onClick={() => void add(query)}>
             关注此关键词
           </Button>
@@ -1041,6 +1170,7 @@ export function NewsPage({ query }: { query: string }) {
           <div className="inline-entry">
             <input
               ref={input}
+              aria-label="要关注的关键词"
               placeholder="例如 DeepSeek、机器人"
               maxLength={40}
               value={word}
@@ -1051,10 +1181,10 @@ export function NewsPage({ query }: { query: string }) {
             />
             <Button
               variant="default"
-              disabled={!word.trim() || prefs.watches.length >= 40}
+              disabled={!word.trim() || full || duplicate}
               onClick={() => void add(word)}
             >
-              添加
+              {full ? '已满' : duplicate ? '已关注' : '添加'}
             </Button>
           </div>
           <div className="chips">
@@ -1077,13 +1207,66 @@ export function NewsPage({ query }: { query: string }) {
                 </button>
               ))}
           </div>
+          <div className="search-settings">
+            <div className="split">
+              <h3>
+                <Radar size={16} aria-hidden />
+                主动搜索 <small>{selected.length} / 8</small>
+              </h3>
+              <Button
+                icon={<Radar size={15} />}
+                loading={searching}
+                disabled={!selected.length || !!sync}
+                onClick={searchNow}
+              >
+                立即搜索
+              </Button>
+            </div>
+            <p>
+              点选要联网查询的关注词。仅将选中的词发送给 Google 新闻和 Hacker News，查找近 7 天报道。
+              {prefs.interval ? '每 30 分钟更新。' : '当前仅手动更新。'}
+            </p>
+            {!!prefs.watches.length && (
+              <div className="chips search-terms">
+                {prefs.watches.map((w) => {
+                  const on = selected.includes(w)
+                  return (
+                    <button
+                      key={w}
+                      aria-pressed={on}
+                      disabled={searching || (!on && selected.length >= 8)}
+                      onClick={() =>
+                        void update({ searches: on ? selected.filter((t) => t !== w) : [...selected, w] })
+                      }
+                    >
+                      {on ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />}
+                      {w}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {!!selected.length && (
+              <div className="radar-result">
+                <button className="link" aria-pressed={onlyRadar} onClick={() => setOnlyRadar(!onlyRadar)}>
+                  {onlyRadar ? '显示全部关注' : '仅看主动搜索 · ' + radarRows.length}
+                </button>
+                <button onClick={() => go('sources')}>
+                  {searchSources.filter((s) => s.lastSuccess && !s.error).length} 个词已更新 ·{' '}
+                  {searchSources.filter((s) => s.error || s.partial).length} 个异常　查看采集状态
+                </button>
+              </div>
+            )}
+          </div>
         </section>
       )}
       {page === 'timeline' && <SyncHint />}
-      {list.length ? (
+      {shown.length ? (
         <div className="single-column">
-          <Filters base={list} />
+          <Filters base={shown} />
         </div>
+      ) : page === 'timeline' ? (
+        <EmptyFeed title="暂时没有快讯" />
       ) : (
         <Empty
           icon={
@@ -1125,6 +1308,3 @@ export function NewsPage({ query }: { query: string }) {
     </>
   )
 }
-
-export { Brief } from './brief'
-export { Reader } from './reader'

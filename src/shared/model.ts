@@ -44,6 +44,11 @@ export type Source = {
   xPreset?: boolean
   xIndexAt?: number
   xPartial?: boolean
+  failures?: number
+  retryAt?: number
+  route?: string
+  partial?: string
+  searchTerm?: string
   googleNews?: boolean
   lastCheck?: number
   error?: string
@@ -91,6 +96,10 @@ export interface Preferences extends Typography {
   theme: 'light' | 'dark' | 'system'
   motion: boolean
   xPublicIndex: boolean
+  fastPriority: boolean
+  redditDirect: boolean
+  searches: string[]
+  scoreFocus: 'balanced' | 'tools' | 'research'
   tray: boolean
   startup: boolean
   interval: number
@@ -125,6 +134,10 @@ export const defaults: Preferences = {
   ...fontDefaults,
   motion: true,
   xPublicIndex: true,
+  fastPriority: true,
+  redditDirect: false,
+  searches: [],
+  scoreFocus: 'balanced',
   tray: false,
   startup: false,
   interval: 15,
@@ -233,6 +246,11 @@ export interface Changes {
   prefs: Partial<Preferences>
   keys?: Partial<Record<Secret, string>>
 }
+export type Appearance = Pick<Preferences, 'theme' | 'motion'>
+export function onlyAppearance({ prefs, keys }: Changes) {
+  if (keys || (prefs.theme === undefined && prefs.motion === undefined)) return false
+  return Object.keys(prefs).every((name) => name === 'theme' || name === 'motion')
+}
 export type Navigation =
   | 'home'
   | 'timeline'
@@ -287,6 +305,7 @@ export type NewsApi = {
   ) => Promise<FullTranslation>
   pauseBody: (id: string) => Promise<void>
   projects: (refresh?: boolean) => Promise<import('./projects').ProjectBook>
+  trending: () => Promise<import('./projects').ProjectBook>
   searchProjects: (
     q: import('./projects').ProjectSearch,
     more: boolean
@@ -296,7 +315,7 @@ export type NewsApi = {
   initialView: 'brief' | 'home' | 'github' | 'twitter'
   profile: (id: string) => Promise<void>
   snapshot: () => Promise<Snapshot>
-  refresh: () => Promise<Progress>
+  refresh: (scope?: 'search' | 'failed') => Promise<Progress>
   read: (ids: string[], value: boolean, openedId?: string) => Promise<void>
   clearHistory: () => Promise<void>
   save: (ids: string[], value: boolean) => Promise<void>
@@ -307,6 +326,7 @@ export type NewsApi = {
   testCodex: (model: string) => Promise<CodexProbe | null>
   cancelCodexTest: () => Promise<void>
   translate: (id: string, mode?: TranslationMode) => Promise<Story>
+  translateExcerpt: (text: string, postId?: string) => Promise<{ text: string; partial: boolean }>
   detail: (id: string, force?: boolean) => Promise<Article>
   illustration: (id: string, index: number) => Promise<string>
   picture: (id: string) => Promise<string>
@@ -334,7 +354,8 @@ export type NewsApi = {
   onEvent: (fn: (signal: Signal) => void) => () => void
 }
 export interface Signal {
-  kind: 'sync' | 'change' | 'max' | 'show' | 'notice' | 'refresh' | 'usage'
+  kind: 'sync' | 'change' | 'max' | 'show' | 'notice' | 'refresh' | 'usage' | 'appearance'
+  appearance?: Appearance
   progress?: Progress
   maximized?: boolean
   id?: string
@@ -416,20 +437,41 @@ export function timeLabel(s: Story, now: number) {
     ? dateLabel(s.published)
     : ago(s.published, now) + (s.precision === 'unknown' ? '收录' : '')
 }
-export function cluster(stories: Story[], preferChinese = true): Cluster[] {
-  const groups = new Map<string, Story[]>()
+export function cluster(
+  stories: Story[],
+  preferChinese = true,
+  singletons?: WeakMap<Story, Cluster>
+): Cluster[] {
+  // Most events have a single source. Allocate a list only for events with
+  // alternatives and preserve the first occurrence order of both cases.
+  const groups = new Map<string, Story | Story[]>()
   for (const s of stories) {
-    let arr = groups.get(s.event)
-    if (!arr) {
-      arr = []
-      groups.set(s.event, arr)
-    }
-    arr.push(s)
+    const current = groups.get(s.event)
+    if (!current) groups.set(s.event, s)
+    else if (Array.isArray(current)) current.push(s)
+    else groups.set(s.event, [current, s])
   }
   const result: Cluster[] = []
+  const rank = (a: Story) =>
+    a.score + relevanceBonus(a) + (preferChinese && isChinese(titleOf(a)) ? 16 : 0) + (a.summary ? 2 : 0)
   for (const list of groups.values()) {
-    const rank = (a: Story) =>
-      a.score + relevanceBonus(a) + (preferChinese && isChinese(titleOf(a)) ? 16 : 0) + (a.summary ? 2 : 0)
+    if (!Array.isArray(list)) {
+      let entry = singletons?.get(list)
+      if (!entry) {
+        entry = {
+          ...list,
+          related: [],
+          score: Math.min(99, list.score),
+          readAt: list.readAt,
+          savedAt: list.savedAt,
+          openedAt: list.openedAt || 0,
+          tags: Array.from(new Set(list.tags)).slice(0, 7)
+        }
+        singletons?.set(list, entry)
+      }
+      result.push(entry)
+      continue
+    }
     list.sort((a, b) => rank(b) - rank(a) || b.published - a.published)
     const [top, ...related] = list
     result.push({
@@ -468,13 +510,16 @@ export function rank(s: Cluster, now: number, prefs: Preferences) {
   return (
     s.score +
     relevanceBonus(s) +
-    Math.min(6, new Set(s.related.map((r) => r.publisher || r.sourceName)).size * 2) +
+    (s.related.length
+      ? Math.min(6, new Set(s.related.map((r) => r.publisher || r.sourceName)).size * 2)
+      : 0) +
     (matches(s, prefs.watches) ? 12 : 0) +
     (isChinese(titleOf(s)) ? 7 : 0) -
     (hours < 24 ? hours * 0.39 : 9.36 + Math.log2(hours / 24) * 10)
   )
 }
 export function selectTop(stories: Cluster[], limit: number, now: number, prefs: Preferences) {
+  if (limit <= 0) return []
   const pool = stories
     .map((s) => ({ s, score: rank(s, now, prefs) }))
     .sort((a, b) => b.score - a.score || b.s.published - a.s.published)
@@ -484,8 +529,17 @@ export function selectTop(stories: Cluster[], limit: number, now: number, prefs:
   while (pool.length && result.length < limit) {
     const weighed = (i: (typeof pool)[number]) =>
       i.score - 9 * (counts.get(i.s.source) || 0) - 3 * (topics.get(i.s.topic) || 0)
-    let best = 0
-    for (let j = 1; j < pool.length; j++) if (weighed(pool[j]) > weighed(pool[best])) best = j
+    let best = 0,
+      bestScore = weighed(pool[0])
+    // Sorted by unpenalized score. Subsequent penalties only subtract points,
+    // and ties keep the earlier row, so the rest cannot beat the leader.
+    for (let j = 1; j < pool.length && pool[j].score > bestScore; j++) {
+      const score = weighed(pool[j])
+      if (score > bestScore) {
+        best = j
+        bestScore = score
+      }
+    }
     const { s } = pool.splice(best, 1)[0]
     result.push(s)
     counts.set(s.source, (counts.get(s.source) || 0) + 1)

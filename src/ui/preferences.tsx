@@ -5,8 +5,10 @@ import { AddTwitter } from './twitter'
 import { isForum } from '../shared/channels'
 import { isCompanyX, isExpertX, officialX, xDefaults } from '../shared/official'
 import { motion } from 'motion/react'
+import { useMarker } from './effects'
 import { AiSettings } from './ai-settings'
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { Popover, PopoverTrigger, PopoverContent } from './components/ui/popover'
 import {
   useDialogs,
   Button,
@@ -22,6 +24,7 @@ import {
   Bell,
   BellRing,
   BookOpenText,
+  Clock3,
   CheckCircle2,
   ChevronRight,
   CircleAlert,
@@ -32,6 +35,7 @@ import {
   Laptop,
   Languages,
   Info,
+  ListTree,
   Search,
   LockKeyhole,
   MessageCircle,
@@ -52,16 +56,29 @@ import {
   clock,
   dateLabel,
   defaults,
+  norm,
   type Channel,
   type Secret as Credential,
   type Source
 } from '../shared/model'
-import { Empty, FocusHint, Header, IconBtn, SourceIcon, cx, usePageState, useDesk } from './common'
+import {
+  Empty,
+  FocusHint,
+  Header,
+  IconBtn,
+  SourceIcon,
+  cx,
+  usePageState,
+  useDesk,
+  useReducedMotion
+} from './common'
 
 function Group({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
     <section className="option-group">
-      <h2>{title}</h2>
+      <h2 data-setting-anchor tabIndex={-1}>
+        {title}
+      </h2>
       {sub && <p>{sub}</p>}
       <div className="sheet">{children}</div>
     </section>
@@ -122,8 +139,10 @@ function Time({ label, value, set }: { label: string; value: string; set: (v: st
   )
 }
 function ReadingSettings() {
-  const { prefs: p, update, notify } = useDesk()
+  const { prefs: p, appearance, update, notify } = useDesk()
   const [filter, setFilter] = useState('')
+  const reduced = useReducedMotion()
+  const blockedInput = useRef<HTMLInputElement>(null)
   return (
     <>
       <TypographySettings />
@@ -139,6 +158,7 @@ function ReadingSettings() {
           }
         >
           <Segmented
+            aria-label="内容筛选"
             value={p.newsFilter}
             onChange={(newsFilter) => void update({ newsFilter: newsFilter as typeof p.newsFilter })}
             options={[
@@ -160,7 +180,8 @@ function ReadingSettings() {
       <Group title="外观">
         <Option title="主题" desc="也可以在标题栏快速切换。">
           <Segmented
-            value={p.theme}
+            aria-label="主题"
+            value={appearance.theme}
             onChange={(v) => void update({ theme: v as typeof p.theme })}
             options={[
               { label: '浅色', value: 'light', icon: <Sun size={14} /> },
@@ -169,8 +190,15 @@ function ReadingSettings() {
             ]}
           />
         </Option>
-        <Option title="交互动效" desc="控制窗口内的切换与过渡效果。">
-          <Toggle label="交互动效" value={p.motion} set={(motion) => void update({ motion })} />
+        <Option
+          title="交互动效"
+          desc={
+            reduced && appearance.motion
+              ? 'Windows 已关闭动画，速览将跟随系统减少动态效果。'
+              : '控制页面切换、主题过渡和收藏粒子等效果。'
+          }
+        >
+          <Toggle label="交互动效" value={appearance.motion} set={(motion) => void update({ motion })} />
         </Option>
         <Option title="显示新闻配图" desc="从来源站点加载图片并缓存到本机。">
           <Toggle label="显示新闻配图" value={p.images} set={(images) => void update({ images })} />
@@ -192,6 +220,8 @@ function ReadingSettings() {
         </Option>
         <Option title="屏蔽关键词" desc="隐藏含这些词的新闻，收藏与历史保留。" className="stretch">
           <Input
+            ref={blockedInput}
+            aria-label="屏蔽关键词"
             value={filter}
             maxLength={40}
             placeholder="输入关键词后按回车"
@@ -200,6 +230,10 @@ function ReadingSettings() {
               if (e.nativeEvent.isComposing) return
               const v = filter.trim()
               if (!v) return
+              if (p.blocked.some((word) => norm(word) === norm(v))) {
+                notify('已屏蔽这个关键词', 'info')
+                return
+              }
               if (p.blocked.length >= 40) {
                 notify('最多添加 40 个屏蔽词', 'info')
                 return
@@ -209,7 +243,14 @@ function ReadingSettings() {
           />
           <div className="chips">
             {p.blocked.map((v) => (
-              <button key={v} onClick={() => void update({ blocked: p.blocked.filter((w) => w !== v) })}>
+              <button
+                key={v}
+                aria-label={'解除屏蔽 ' + v}
+                onClick={async () => {
+                  if (await update({ blocked: p.blocked.filter((w) => w !== v) }))
+                    blockedInput.current?.focus({ preventScroll: true })
+                }}
+              >
                 {v}
                 <X size={12} />
               </button>
@@ -228,6 +269,26 @@ function ReadingSettings() {
               value: v,
               label: v ? '每 ' + v + ' 分钟' : '仅手动'
             }))}
+          />
+        </Option>
+        <Option
+          title="优先检查重点 X 账号"
+          desc="开启自动更新后，每 10 分钟单独检查官方和高优先级账号。网络故障或限流时会延后重试。"
+        >
+          <Toggle
+            label="优先检查重点 X 账号"
+            value={p.fastPriority}
+            set={(fastPriority) => void update({ fastPriority })}
+          />
+        </Option>
+        <Option
+          title="直接读取 Reddit 社区"
+          desc="尝试读取 LocalLLaMA 和 ClaudeAI 的公开新帖。访问失败时改用 Hacker News 收录的链接。"
+        >
+          <Toggle
+            label="直接读取 Reddit 社区"
+            value={p.redditDirect}
+            set={(redditDirect) => void update({ redditDirect })}
           />
         </Option>
         <Option title="关闭窗口时留在托盘" desc="开启后，右上角 × 会保留更新和提醒。按 Alt + F4 可完全退出。">
@@ -410,8 +471,8 @@ function ChannelRow({ channel: c, open }: { channel: Channel; open: (v: Secret) 
       })
   }
   return (
-    <div className="option channel">
-      <div className={cx('channel-icon', c)}>
+    <div className="option channel" data-enabled={p.channels[c]}>
+      <div className={cx('channel-icon', c)} aria-hidden>
         <Icon size={20} />
       </div>
       <div>
@@ -560,12 +621,30 @@ function About() {
       </div>
       <Group title="更新日志">
         <Option
+          title="界面与交互动效"
+          desc="同步时查看实时进度，收藏后获得操作反馈。可在「阅读与同步」中快速定位到外观设置，随时关闭动效。"
+        >
+          <span className="muted">{data.version}</span>
+        </Option>
+        <Option
+          title="GitHub 搜索与本地翻译"
+          desc="GitHub 仅返回部分结果时仍收录符合条件的项目。X 帖文和简报引用支持原文对照翻译。"
+        >
+          <span className="muted">4.0.2</span>
+        </Option>
+        <Option
           title="简报原文预览"
           desc="原文预览最多显示 5 行，短帖按内容收起。点击卡片可继续阅读，导出的内容保持完整。"
         >
           <time className="muted" dateTime="2026-12-20">
             2026-12-20
           </time>
+        </Option>
+        <Option
+          title="主动搜索与采集恢复"
+          desc="在我的关注里选择联网搜索词，在订阅源查看异常并重试。高优先级 X 账号可独立检查，Codex 早报新增评分依据。"
+        >
+          <span className="muted">4.0.0</span>
         </Option>
         <Option
           title="Windows 11 同步兼容性"
@@ -630,8 +709,66 @@ function About() {
     </>
   )
 }
+// Build the menu from visible headings, keeping it in sync with conditional groups.
+function SettingsJump() {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const target = useRef<HTMLElement | null>(null)
+  const [sections, setSections] = useState<HTMLElement[]>([])
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(show) => {
+        if (show) {
+          target.current = null
+          const page = trigger.current?.closest('.settings-page')
+          setSections(Array.from(page?.querySelectorAll<HTMLElement>('[data-setting-anchor]') || []))
+        }
+        setOpen(show)
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button className="settings-jump" ref={trigger} aria-label="快速定位" title="快速定位">
+          <ListTree size={16} />
+          <span>快速定位</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="settings-jump-list"
+        align="end"
+        sideOffset={7}
+        aria-label="跳到设置分组"
+        onCloseAutoFocus={(event) => {
+          const heading = target.current
+          if (!heading?.isConnected) return
+          event.preventDefault()
+          heading.focus({ preventScroll: true })
+          heading.scrollIntoView({
+            block: 'start',
+            behavior: document.documentElement.dataset.motion === 'yes' ? 'smooth' : 'instant'
+          })
+          target.current = null
+        }}
+      >
+        {sections.map((heading) => (
+          <button
+            key={heading.textContent}
+            onClick={() => {
+              target.current = heading
+              setOpen(false)
+            }}
+          >
+            {heading.textContent}
+            <ChevronRight size={14} />
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  )
+}
 export function PreferencesScreen() {
-  const { tab, go, data } = useDesk()
+  const { tab, go, data, animated } = useDesk()
+  const marker = useMarker(tab, animated)
   const [key, setKey] = useState<Secret | null>(null)
   return (
     <div className="settings-page">
@@ -639,7 +776,25 @@ export function PreferencesScreen() {
         <div className="heading">
           <h1>设置</h1>
         </div>
-        <nav className="pref-tabs" aria-label="设置分区">
+        <nav
+          className="pref-tabs"
+          aria-label="设置分区"
+          onKeyDown={(e) => {
+            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+            const buttons = Array.from(e.currentTarget.querySelectorAll('button'))
+            const current = buttons.indexOf(e.target as HTMLButtonElement)
+            if (current < 0) return
+            e.preventDefault()
+            const next =
+              e.key === 'Home'
+                ? 0
+                : e.key === 'End'
+                  ? buttons.length - 1
+                  : (current + buttons.length + (e.key === 'ArrowLeft' ? -1 : 1)) % buttons.length
+            buttons[next].focus()
+          }}
+        >
           {(
             [
               ['read', '阅读与同步', BookOpenText],
@@ -656,23 +811,18 @@ export function PreferencesScreen() {
             >
               <Icon size={16} />
               {label}
-              {id === tab && (
-                <motion.span
-                  className="pref-active"
-                  layoutId="settings-tab"
-                  transition={{ type: 'spring', stiffness: 415, damping: 35 }}
-                />
-              )}
+              {id === tab && <span ref={marker.ref} aria-hidden className="pref-active" />}
             </button>
           ))}
         </nav>
+        <SettingsJump key={tab} />
       </div>
       {data.lockWarning && <div className="sync-hint">无法解密原有密钥，请用当前用户重新配置。</div>}
       <motion.section
         key={tab}
-        initial={{ opacity: 0.6 }}
+        initial={animated ? { opacity: 0.72 } : false}
         animate={{ opacity: 1 }}
-        transition={{ duration: data.prefs.motion ? 0.14 : 0 }}
+        transition={{ duration: animated ? 0.17 : 0 }}
       >
         {tab === 'read' ? (
           <ReadingSettings />
@@ -695,70 +845,93 @@ export function Alerts() {
     .map((c) => channelNames[c])
     .join('、')
   const list = data.deliveries.filter((d) => mode === '全部' || (mode === '已提交') === d.ok)
+  const articles = useMemo(() => new Map(data.entries.map((s) => [s.id, s])), [data.entries])
+  const schedule = [
+    p.morning && '早报 ' + p.morningAt,
+    p.weekly && '周日 ' + p.weeklyAt,
+    p.breaking && '普通快讯 ≤ ' + p.maxAlerts + ' 条 / 天 · 高优先级另计',
+    p.quiet && '免打扰 ' + p.quietFrom + ' – ' + p.quietTo
+  ].filter(Boolean)
   return (
     <div className="settings-page">
       <Header title="通知中心" sub={data.deliveries.length + ' 条记录'}>
         <FocusHint>推送设置</FocusHint>
       </Header>
-      <div className="notice-summary">
+      <div className="notice-summary" data-enabled={!!target}>
         <span className="channel-icon">
           <BellRing size={21} />
         </span>
         <div>
           <h3>{target || '推送通道已关闭'}</h3>
-          <p>
-            {[
-              p.morning && '早报 ' + p.morningAt,
-              p.weekly && '周日 ' + p.weeklyAt,
-              p.breaking && '普通快讯 ≤ ' + p.maxAlerts + ' 条 / 天 · 高优先级另计',
-              p.quiet && '免打扰 ' + p.quietFrom + ' – ' + p.quietTo
-            ]
-              .filter(Boolean)
-              .join('　·　') || '暂未开启任何推送计划'}
+          <p className="notice-schedule">
+            <Clock3 size={14} aria-hidden />
+            {schedule.length
+              ? schedule.map((item) => <span key={String(item)}>{item}</span>)
+              : '暂未开启任何推送计划'}
           </p>
         </div>
       </div>
       <div className="split log-title">
-        <h2>推送记录</h2>
-        <Segmented options={['全部', '已提交', '未成功']} value={mode} onChange={setMode} />
+        <h2>
+          推送记录 <small role="status">{list.length} 条</small>
+        </h2>
+        <Segmented
+          aria-label="推送状态"
+          options={['全部', '已提交', '未成功']}
+          value={mode}
+          onChange={setMode}
+        />
       </div>
       {list.length ? (
         <div className="sheet">
-          {list.map((d) => (
-            <div key={d.id} className="option log">
-              {d.ok ? (
-                <CheckCircle2 size={17} className="success" />
-              ) : (
-                <CircleAlert size={17} className="err" />
-              )}
-              <div>
-                <strong>{d.title}</strong>
-                <p>
-                  {channelNames[d.channel]} · {d.info}
-                </p>
+          {list.map((d) => {
+            const article = d.storyId ? articles.get(d.storyId) : undefined
+            return (
+              <div key={d.id} className="option log">
+                {d.ok ? (
+                  <CheckCircle2 size={17} role="img" aria-label="已提交" className="success" />
+                ) : (
+                  <CircleAlert size={17} role="img" aria-label="未成功" className="err" />
+                )}
+                <div>
+                  <strong>{d.title}</strong>
+                  <p>
+                    {channelNames[d.channel]} · {d.info}
+                  </p>
+                </div>
+                <div className="spacer" />
+                <small>
+                  {dateLabel(d.time)} {clock(d.time)}
+                </small>
+                {article ? (
+                  <button className="link" onClick={() => read(article)}>
+                    阅读
+                  </button>
+                ) : d.archive?.length ? (
+                  <button className="link" onClick={() => archive(d)}>
+                    查看本期
+                  </button>
+                ) : null}
               </div>
-              <div className="spacer" />
-              <small>
-                {dateLabel(d.time)} {clock(d.time)}
-              </small>
-              {d.storyId && data.entries.find((s) => s.id === d.storyId) ? (
-                <button className="link" onClick={() => read(data.entries.find((s) => s.id === d.storyId)!)}>
-                  阅读
-                </button>
-              ) : d.archive?.length ? (
-                <button className="link" onClick={() => archive(d)}>
-                  查看本期
-                </button>
-              ) : null}
-            </div>
-          ))}
+            )
+          })}
         </div>
       ) : (
         <Empty
           icon={<Bell size={30} />}
-          title="这里还没有推送记录"
-          desc="发送测试、快讯或简报后，可在此查看通道的接收状态。"
-          action={<FocusHint>管理通道</FocusHint>}
+          title={data.deliveries.length ? '暂无「' + mode + '」记录' : '这里还没有推送记录'}
+          desc={
+            data.deliveries.length
+              ? '可以切换到「全部」查看其他推送记录。'
+              : '发送测试、快讯或简报后，可在此查看通道的接收状态。'
+          }
+          action={
+            data.deliveries.length ? (
+              <Button onClick={() => setMode('全部')}>查看全部记录</Button>
+            ) : (
+              <FocusHint>管理通道</FocusHint>
+            )
+          }
         />
       )}
     </div>
@@ -772,8 +945,10 @@ const sourceLabels: Record<Source['group'], string> = {
   custom: '自定义'
 }
 export function Sources() {
-  const { data, run, now, refresh, sync, go, page } = useDesk()
+  const { data, run, now, refresh, sync, go, page, notify } = useDesk()
   const [term, setTerm] = usePageState('sources-query', '')
+  const field = useRef<HTMLInputElement>(null)
+  const [retrying, setRetrying] = useState(false)
   const [tab, setTab] = usePageState('source-kind', page === 'twitter-sources' ? 'X 关注' : '全部'),
     [adding, setAdding] = useState(false),
     [busy, setBusy] = useState(false)
@@ -782,17 +957,56 @@ export function Sources() {
     [lang, setLang] = useState<'zh' | 'en'>('zh'),
     [filter, setFilter] = useState(false)
   const modal = useDialogs()
-  const active = data.sources.filter((s) => s.enabled),
-    failed = active.filter((s) => s.error)
-  const subset = data.sources.filter(
-    (s) =>
+  const sources = useMemo(
+    () =>
+      data.sources.map((s) => {
+        let domain = ''
+        try {
+          domain = new URL(s.url).hostname
+        } catch {
+          domain = '地址无效'
+        }
+        const status = !s.enabled
+          ? 'off'
+          : s.error
+            ? 'failed'
+            : s.partial || s.xPartial
+              ? 'partial'
+              : s.lastSuccess
+                ? 'ok'
+                : 'pending'
+        const haystack = norm([s.name, domain, s.group === 'twitter' ? s.id.slice(2) : ''].join(' '))
+        return { source: s, domain, status, haystack } as const
+      }),
+    [data.sources]
+  )
+  const health = useMemo(() => {
+    const counts = { off: 0, failed: 0, partial: 0, ok: 0, pending: 0 }
+    for (const { status } of sources) counts[status]++
+    return counts
+  }, [sources])
+  const active = sources.length - health.off
+  const issues = health.failed + health.partial
+  async function retry() {
+    if (sync || retrying) return
+    setRetrying(true)
+    await run(async () => {
+      const result = await window.tide.refresh('failed')
+      notify(
+        '已检查 ' + result.total + ' 个来源，' + result.failed + ' 个未连接或限流中',
+        result.failed ? 'info' : 'success'
+      )
+    })
+    setRetrying(false)
+  }
+  const needle = norm(term)
+  const subset = sources.filter(
+    ({ source: s, status, haystack }) =>
       (tab === '全部' ||
         tab === sourceLabels[s.group] ||
-        (tab === '异常' && s.enabled && s.error) ||
+        (tab === '异常' && (status === 'failed' || status === 'partial')) ||
         (tab === '已停用' && !s.enabled)) &&
-      (s.name + ' ' + new URL(s.url).hostname + ' ' + (s.group === 'twitter' ? s.id.slice(2) : ''))
-        .toLowerCase()
-        .includes(term.trim().toLowerCase())
+      haystack.includes(needle)
   )
   async function add() {
     setBusy(true)
@@ -819,7 +1033,7 @@ export function Sources() {
   }
   return (
     <div className="settings-page">
-      <Header title="订阅源" sub={'已启用 ' + active.length + ' / ' + data.sources.length}>
+      <Header title="订阅源" sub={'已启用 ' + active + ' / ' + data.sources.length}>
         {tab === 'X 关注' ? (
           <Button className="brief-link" onClick={() => go('twitter')}>
             查看帖文
@@ -846,13 +1060,42 @@ export function Sources() {
           </Button>
         )}
       </Header>
+      <section className="health-strip" aria-label="采集状态" aria-busy={!!sync}>
+        <strong>采集状态</strong>
+        <span className="health-ok health-count">正常 {health.ok}</span>
+        <button
+          className="health-issues"
+          title={tab === '异常' ? '查看全部来源' : '只看异常来源'}
+          aria-pressed={tab === '异常'}
+          onClick={() => {
+            setTerm('')
+            setTab(tab === '异常' ? '全部' : '异常')
+          }}
+        >
+          <span className="health-count health-partial">部分可用 {health.partial}</span>
+          <span className="health-count health-failed">失败 {health.failed}</span>
+        </button>
+        <span className="health-count">待检查 {health.pending}</span>
+        <div className="spacer" />
+        <Button disabled={!!sync || !issues} onClick={() => void retry()} loading={retrying}>
+          重试异常来源
+        </Button>
+        {!!active && (
+          <div className="health-meter" aria-hidden>
+            {(['ok', 'partial', 'failed', 'pending'] as const).map((key) => (
+              <span key={key} className={'health-' + key} style={{ flexGrow: health[key] }} />
+            ))}
+          </div>
+        )}
+      </section>
       <div className="split source-tabs">
         <Segmented
+          aria-label="来源类型"
           options={[
             '全部',
             ...Object.values(sourceLabels).filter((s) => s !== 'GitHub'),
             '已停用',
-            { value: '异常', label: '异常' + (failed.length ? ' ' + failed.length : '') }
+            { value: '异常', label: '异常' + (issues ? ' ' + issues : '') }
           ]}
           value={tab}
           onChange={setTab}
@@ -860,33 +1103,41 @@ export function Sources() {
         <div className="searchbox source-search">
           <Search size={15} />
           <input
+            ref={field}
             placeholder="筛选来源或域名"
             aria-label="筛选来源或域名"
             value={term}
             maxLength={100}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !e.nativeEvent.isComposing) setTerm('')
+            }}
             onChange={(e) => setTerm(e.target.value)}
           />
           {term && (
-            <button aria-label="清空来源筛选" onClick={() => setTerm('')}>
+            <button
+              aria-label="清空来源筛选"
+              onClick={() => {
+                setTerm('')
+                field.current?.focus()
+              }}
+            >
               <X size={14} />
             </button>
           )}
         </div>
       </div>
       <div className="source-total">
-        <span>{subset.length} 个来源</span>
+        <span role="status">{subset.length} 个来源</span>
         <span>关闭来源会同步隐藏对应新闻</span>
       </div>
       <div className="sources-grid">
-        {subset.map((s) => (
-          <div key={s.id} className={cx('source-card', !s.enabled && 'disabled')}>
+        {subset.map(({ source: s, domain, status }) => (
+          <div key={s.id} className={cx('source-card', !s.enabled && 'disabled')} data-health={status}>
             <div className="split">
               <SourceIcon id={s.id} name={s.name} size={31} />
               <div className="source-name-box">
                 <strong title={s.name}>{s.name}</strong>
-                <p title={s.url}>
-                  {s.group === 'twitter' ? 'x.com/' + s.id.slice(2) : new URL(s.url).hostname}
-                </p>
+                <p title={s.url}>{s.group === 'twitter' ? s.url.replace('https://', '') : domain}</p>
               </div>
               <div className="spacer" />
               {(s.group === 'custom' || (s.group === 'twitter' && !xDefaults.some((x) => x.id === s.id))) && (
@@ -894,12 +1145,18 @@ export function Sources() {
                   <Trash2 size={15} />
                 </IconBtn>
               )}
-              <Toggle
-                disabled={!!sync}
-                label={'订阅 ' + s.name}
-                value={s.enabled}
-                set={(enabled) => void run(() => window.tide.source('toggle', { id: s.id, enabled }))}
-              />
+              {s.searchTerm ? (
+                <button className="link" onClick={() => go('following')}>
+                  管理搜索
+                </button>
+              ) : (
+                <Toggle
+                  disabled={!!sync}
+                  label={'订阅 ' + s.name}
+                  value={s.enabled}
+                  set={(enabled) => void run(() => window.tide.source('toggle', { id: s.id, enabled }))}
+                />
+              )}
             </div>
             <div className="source-stats">
               <span>
@@ -915,7 +1172,9 @@ export function Sources() {
                         : s.lang === 'zh'
                           ? '中文'
                           : '英文'}
-                {s.group === 'twitter' && s.xPriority && ' · 高优先级'}
+                {s.group === 'twitter' && s.xPriority && !officialX(s.id) && (
+                  <span className="source-priority">高优先级</span>
+                )}
               </span>
               <div className="spacer" />
               {!s.enabled ? (
@@ -933,18 +1192,37 @@ export function Sources() {
                 )
               ) : (
                 <>
-                  <span className="ok-dot" />
-                  {ago(s.lastSuccess, now)} · {s.count ?? 0} 条
-                  {s.xIndexAt
-                    ? s.xPartial
-                      ? ' · 索引部分可读'
-                      : ' · 公开索引'
-                    : s.googleNews
-                      ? ' · Google 新闻'
-                      : ''}
+                  <span className="source-freshness">
+                    <span className="ok-dot" />
+                    {ago(s.lastSuccess, now)} · {s.count ?? 0} 条
+                    {s.xIndexAt
+                      ? s.xPartial
+                        ? ' · 索引部分可读'
+                        : ' · 公开索引'
+                      : s.googleNews
+                        ? ' · Google 新闻'
+                        : ''}
+                  </span>
                 </>
               )}
             </div>
+            {s.enabled &&
+              (s.error ||
+                s.partial ||
+                (s.xPartial && !s.xIndexAt) ||
+                (s.route && s.route !== '订阅源' && s.group !== 'twitter')) && (
+                <div className="health-detail">
+                  {s.error
+                    ? '连续失败 ' +
+                      (s.failures || 1) +
+                      ' 次' +
+                      (s.lastSuccess ? ' · 上次成功 ' + ago(s.lastSuccess, now) : '') +
+                      (data.prefs.interval && s.retryAt && s.retryAt > now
+                        ? ' · 约 ' + Math.ceil((s.retryAt - now) / 60000) + ' 分钟后重试'
+                        : '')
+                    : [s.route, s.partial || (s.xPartial && '公开索引部分可读')].filter(Boolean).join(' · ')}
+                </div>
+              )}
           </div>
         ))}
       </div>
@@ -978,7 +1256,7 @@ export function Sources() {
           if (!busy) setAdding(false)
         }}
         mask={{ closable: !busy }}
-        title="添加 RSS 订阅"
+        title="添加公开订阅"
         okText="验证并添加"
         cancelText="取消"
         onOk={() => void add()}
@@ -1007,6 +1285,7 @@ export function Sources() {
           <div className="split">
             <span>默认语言</span>
             <Segmented
+              aria-label="默认语言"
               value={lang}
               onChange={setLang}
               options={[
@@ -1019,7 +1298,10 @@ export function Sources() {
             <span>只保留与 AI 相关的内容</span>
             <Toggle label="只保留与 AI 相关的内容" value={filter} set={setFilter} />
           </div>
-          <small>请使用公开的 RSS 或 Atom 链接。订阅地址会保存在本机，请勿输入带有私人令牌的网址。</small>
+          <small>
+            支持 RSS、Atom、Telegram 公开频道（t.me/频道名）与 Bluesky
+            主页（bsky.app/profile/账号）。请填写完整 HTTPS 地址，不要附带私人令牌。
+          </small>
         </div>
       </Modal>
     </div>

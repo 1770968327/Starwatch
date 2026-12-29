@@ -12,6 +12,7 @@ use std::{
     },
 };
 use tauri::{
+    ipc::{InvokeResponseBody, IpcResponse},
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{NewWindowResponse, PageLoadEvent},
@@ -163,11 +164,18 @@ async fn run(
     state: State<'_, Desktop>,
     op: String,
     args: Value,
-) -> Result<Value, String> {
+) -> Result<InvokeResponseBody, String> {
     if window.label() != "main" || !window.url().is_ok_and(|url| local(&url)) {
         return Err("请在速览窗口中操作".into());
     }
-    match op.as_str() {
+    let result = match op.as_str() {
+        "snapshot" if args.as_array().is_some_and(Vec::is_empty) => {
+            return state
+                .engine
+                .snapshot_json()
+                .await
+                .map(InvokeResponseBody::Json);
+        }
         "control" => {
             control(&window, &state, args[0].as_str().unwrap_or("")).map_err(|e| e.to_string())
         }
@@ -188,16 +196,27 @@ async fn run(
                     fs::write(dir.join("daily-qa.png"), png).map_err(|e| e.to_string())?;
                     return Ok(Value::Bool(true));
                 }
-                let stamp = args[1].as_str().filter(|v| v.len() == 8 && v.bytes().all(|c| c.is_ascii_digit()))
+                let stamp = args[1]
+                    .as_str()
+                    .filter(|v| v.len() == 8 && v.bytes().all(|c| c.is_ascii_digit()))
                     .ok_or_else(|| "早报日期无效".to_string())?;
-                platform::host(&app, offline, "save", json!({
-                    "name":format!("速览-AI早报-{stamp}.png"),
-                    "content": encoded
-                })).map_err(|e| e.to_string())
-            }).await.map_err(|_| "保存图片失败".to_string())?
+                platform::host(
+                    &app,
+                    offline,
+                    "save",
+                    json!({
+                        "name":format!("速览-AI早报-{stamp}.png"),
+                        "content": encoded
+                    }),
+                )
+                .map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|_| "保存图片失败".to_string())?
         }
         _ => state.engine.request(op, args).await,
-    }
+    }?;
+    result.body().map_err(|e| e.to_string())
 }
 
 fn setup(app: &AppHandle, offline: bool, args: Vec<String>) -> Result<()> {

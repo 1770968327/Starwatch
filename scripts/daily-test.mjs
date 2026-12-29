@@ -19,6 +19,7 @@ const {
   NewsService,
   defaults,
   dateKey,
+  cluster,
   candidates,
   briefPriority,
   digest,
@@ -103,6 +104,49 @@ const entry = (index = 1) => ({
   tentative: false,
   section: 'OpenAI 与 Codex'
 })
+test('简报复用未变化的报道，收藏、已读、同事件合并和拆分仍然生效', () => {
+  const singletons = new WeakMap()
+  const index = { prefs: cfg, rows: new WeakMap() }
+  const lead = sample(1)
+  const unchanged = sample(2)
+  const marked = { ...lead, readAt: now, savedAt: now, openedAt: now }
+  const other = { ...sample(3), event: lead.event, score: 41, sourceName: '另一来源' }
+  const original = cluster([lead, unchanged], true, singletons)
+  const paper = (rows) => paperFrom(undefined, rows, now, cfg, new Set(), index)
+  const first = paper(original)
+  assert.ok(first.cards.length)
+  for (const entries of [
+    [marked, unchanged],
+    [lead, other, unchanged],
+    [unchanged, lead]
+  ]) {
+    const grouped = cluster(entries, true, singletons)
+    assert.equal(
+      grouped.find((s) => s.id === unchanged.id),
+      original[1]
+    )
+    assert.deepEqual(grouped, cluster(entries))
+    assert.deepEqual(paper(grouped), paperFrom(undefined, cluster(entries), now, cfg, new Set()))
+  }
+  assert.deepEqual(paper(original), first)
+})
+
+test('简报缓存重新检查时间边界、过滤偏好和修改后的标题', () => {
+  const index = { prefs: cfg, rows: new WeakMap() }
+  const stories = [sample(0), { ...sample(3), published: now + 120000 }]
+  const select = (at, prefs) => candidates(stories, at, prefs, 30, true, index)
+  assert.equal(select(now, cfg).length, 1)
+  assert.equal(select(now + 120000, cfg).length, 2)
+  assert.equal(select(now + 86400000, cfg).length, 1)
+  assert.equal(select(now, { ...cfg, blocked: ['Codex'] }).length, 0)
+  assert.equal(select(now, cfg).length, 1)
+  const news = sample(8)
+  assert.equal(briefPriority(news), false)
+  news.title = news.summary = 'We will reset Codex usage limits tomorrow.'
+  assert.equal(briefPriority(news), true)
+  assert.equal(briefPriority({ ...news, source: 'rss-independent' }), false)
+})
+
 test('a public profile accepts substantial replies, excludes chatter, quotes and reposts', () => {
   const html =
     row('thsottiaux', id, 25, '@someone Codex usage limits will be reset tomorrow.') +

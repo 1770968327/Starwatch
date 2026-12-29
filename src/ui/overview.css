@@ -30,9 +30,9 @@
   position: relative;
   height: var(--hero);
   isolation: isolate;
-  overflow: hidden;
-  border-radius: 12px;
+  border-radius: 15px;
   background: #06122a;
+  box-shadow: var(--shadow-sm);
   color: white;
 }
 .hero-visual,
@@ -43,6 +43,23 @@
   width: 100%;
   height: 100%;
 }
+/* Clip only the moving artwork. A rounded overflow clip around both the
+   image and controls stalls the first composite on some WebView2 drivers. */
+.hero-visual {
+  clip-path: inset(0 round 15px);
+  clip-path: shape(
+    from 15px 0,
+    hline to calc(100% - 15px),
+    arc to 100% 15px of 15px cw,
+    vline to calc(100% - 15px),
+    arc to calc(100% - 15px) 100% of 15px cw,
+    hline to 15px,
+    arc to 0 calc(100% - 15px) of 15px cw,
+    vline to 15px,
+    arc to 15px 0 of 15px cw,
+    close
+  );
+}
 .hero-visual img {
   object-fit: cover;
   object-position: right 42%;
@@ -52,9 +69,9 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(93deg, #02102677 0%, #04143322 68%, transparent);
+  background: linear-gradient(94deg, #020c21ba 0%, #04143366 60%, transparent);
 }
-.hero:has(.hero-open:hover) .hero-visual img {
+:root[data-motion='yes'] .hero:has(.hero-open:hover) .hero-visual img {
   transform: scale(1.024);
 }
 .hero-open {
@@ -79,12 +96,24 @@
   top: 11%;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #c8e6ff;
+  color: #e2f1ff;
   letter-spacing: 0.35px;
 }
 .focus-label svg {
   width: 13px;
-  color: #55c6ff;
+  color: #6ddfff;
+}
+.hero[data-shift='prev'] {
+  --cover-shift: -15px;
+}
+:root[data-motion='yes'] .hero[data-shift] .hero-text {
+  animation: cover-in 255ms var(--ease-out);
+}
+@keyframes cover-in {
+  from {
+    transform: translateX(var(--cover-shift, 15px));
+    opacity: 0.28;
+  }
 }
 .hero-text {
   position: absolute;
@@ -121,7 +150,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  color: #c1d1ea;
+  color: #d2def1;
   font-size: 0.75rem;
   line-height: 18px;
   white-space: nowrap;
@@ -145,28 +174,32 @@
   align-items: center;
 }
 .pager {
-  right: 19px;
+  right: 18px;
   top: 12px;
-  gap: 2px;
+  gap: 1px;
 }
 .pager button {
-  padding: 8px 2px;
-  height: 26px;
+  width: 26px;
+  height: 28px;
+  border-radius: 8px;
 }
 .pager button span {
-  background: #ffffff55;
-  width: 13px;
-  height: 3px;
-  border-radius: 2px;
+  background: #ffffff95;
+  width: 20px;
+  height: 4px;
+  border-radius: 8px;
+  transform: scaleX(0.44);
   transition:
-    width 0.2s var(--ease),
-    background-color 0.2s;
+    transform 0.28s var(--ease-spring),
+    background-color var(--speed);
 }
 .pager button:is(:hover, [aria-pressed='true']) span {
   background: white;
+  transform: scaleX(0.72);
 }
 .pager button[aria-pressed='true'] span {
-  width: 25px;
+  transform: scaleX(1);
+  box-shadow: 0 0 8px #68d6ff55;
 }
 .slide-btns {
   right: 18px;
@@ -174,17 +207,28 @@
   gap: 8px;
 }
 .slide-btns button {
-  width: 28px;
-  height: 28px;
-  background: #06163455;
+  width: 31px;
+  height: 31px;
+  background: #061634c2;
   border: 1px solid #ffffff45;
-  backdrop-filter: blur(7px);
   color: white;
   border-radius: 50%;
 }
 .slide-btns button:hover {
   background: #ffffff33;
   border-color: #ffffffaa;
+}
+.hero :is(.slide-btns, .pager) button:focus-visible {
+  outline-color: white;
+}
+:root[data-motion='yes'] .slide-btns svg {
+  transition: transform 0.24s var(--ease-spring);
+}
+:root[data-motion='yes'] .slide-btns button:first-child:hover svg {
+  transform: translateX(-2px);
+}
+:root[data-motion='yes'] .slide-btns button:last-child:hover svg {
+  transform: translateX(2px);
 }
 .other-headlines {
   display: flex;
@@ -214,6 +258,10 @@
 .other-headlines button:hover strong {
   color: var(--on);
 }
+.other-headlines button:focus-visible {
+  outline-offset: -2px;
+  border-radius: 6px;
+}
 .other-headlines strong {
   font-weight: 600;
   font-size: var(--normal);
@@ -241,6 +289,7 @@
   color: var(--muted);
   font-size: 0.71875rem;
   margin-left: 3px;
+  flex: none;
 }
 .home-rail {
   display: flex;
@@ -309,7 +358,7 @@
 }
 .account-line .unread-n {
   text-align: right;
-  width: 23px;
+  min-width: 23px;
 }
 .account-line.has-error time {
   color: var(--warn);
@@ -317,6 +366,19 @@
 .account-line.has-posts .unread-n {
   font-weight: 600;
   color: var(--on);
+  background: var(--pale);
+  border-radius: 6px;
+  text-align: center;
+  padding: 3px 4px;
+}
+.home-rail :is(.trend-list button, .account-line) {
+  border-radius: 6px;
+}
+.home-rail :is(.trend-list button, .account-line):is(:hover, :focus-visible) {
+  background: var(--quiet);
+  box-shadow:
+    4px 0 var(--quiet),
+    -4px 0 var(--quiet);
 }
 .verified {
   color: var(--paper);
@@ -366,6 +428,18 @@
   height: 22px;
   color: var(--muted);
 }
+:root[data-motion='yes'] .spark-line {
+  stroke-dasharray: 1;
+  animation: trend-draw 0.45s var(--ease-out);
+}
+@keyframes trend-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
 .no-trends {
   padding: 15px 0;
 }
@@ -410,9 +484,13 @@
   height: 5px;
   background: var(--scroll);
   box-shadow: 0 0 0 3px var(--paper);
+  transition:
+    background-color var(--speed),
+    box-shadow var(--speed);
 }
 .flash-point:is(:first-child, :hover):after {
   background: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
 }
 .flash-point > div {
   display: flex;
@@ -463,7 +541,7 @@
     grid-template-columns: 17px minmax(0, 1fr) 26% 21px;
   }
   .account-line .unread-n {
-    width: 17px;
+    min-width: 20px;
   }
 }
 @container body (width<820px) {
@@ -497,10 +575,10 @@
     padding-block: 11px;
   }
   .hero-text h2 {
-    font-size: 1.3125rem;
+    font-size: min(1.3125rem, 23px);
   }
   .hero-text h2.long {
-    font-size: 1.1875rem;
+    font-size: min(1.1875rem, 21px);
   }
   .headlines {
     margin-bottom: 3px;

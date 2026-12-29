@@ -1,13 +1,16 @@
 import './native'
 import React, { useState, useMemo, useCallback, useEffect, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Button, Controls, inform, Tooltip } from './controls'
-import { motion, MotionConfig } from 'motion/react'
-import { ArrowLeft, ArrowRight, Bell, CircleAlert, LoaderCircle, Moon, RefreshCw, Sun } from 'lucide-react'
+import { Button, Controls, inform } from './controls'
+import { MotionConfig } from 'motion/react'
+import { ArrowLeft, ArrowRight, Bell, CircleAlert, Moon, Sun } from 'lucide-react'
 import {
   ago,
   cluster,
   defaults,
+  onlyAppearance,
+  type Appearance,
+  type Cluster,
   visibleEntries,
   type Changes,
   type Navigation,
@@ -20,13 +23,12 @@ import {
 } from '../shared/model'
 import {
   Archive,
-  Ctx,
+  DeskProvider,
   IconBtn,
   WindowControls,
   ShareModal,
   asGroup,
   cx,
-  ease,
   errText,
   members,
   useDesk,
@@ -34,13 +36,19 @@ import {
   type Desk,
   type Share
 } from './common'
-import { Home, NewsPage, Brief, Reader, TwitterPage } from './reading'
+import { Home, NewsPage, TwitterPage } from './reading'
+import { Brief } from './brief'
+import { Reader } from './reader'
 import { GitHubPage } from './projects'
 import { Alerts, PreferencesScreen, Sources } from './preferences'
 import { useTypography } from './typography'
 import './style.css'
 
 import { Sidebar, SearchField } from './navigation'
+import { Launch, SyncIsland } from './chrome'
+import { editionsFor } from './editions'
+import { bookmarkBurst, useAppearance, useDisplaySettings } from './effects'
+import { readChoice, rememberChoice, startupAppearance } from './appearance'
 const start: Snapshot = {
   entries: [],
   sources: [],
@@ -101,25 +109,16 @@ function Bar({
         <>
           <SearchField query={query} />
           <div className="spacer" />
-          <Tooltip title="立即刷新  Ctrl R">
-            <button
-              className={cx('refresh', failed && 'err')}
-              onClick={refresh}
-              disabled={!!sync}
-              aria-label={sync ? status : '立即刷新'}
-              aria-busy={!!sync}
-            >
-              <RefreshCw size={15} />
-              <span>{status}</span>
-            </button>
-          </Tooltip>
+          <SyncIsland status={status} sync={sync} failed={failed} refresh={refresh} />
         </>
       )}
       <IconBtn
         label={dark ? '切换至浅色' : '切换至深色'}
+        className="theme-toggle"
         onClick={() => void update({ theme: dark ? 'light' : 'dark' })}
       >
-        {dark ? <Sun size={18} /> : <Moon size={18} />}
+        <Sun size={17} />
+        <Moon size={17} />
       </IconBtn>
       <IconBtn
         label="通知中心"
@@ -149,11 +148,17 @@ function Workspace({
   data,
   setData,
   reload,
+  animated,
+  appearance,
+  writeAppearance,
   dark
 }: {
   data: Snapshot
   setData: React.Dispatch<React.SetStateAction<Snapshot>>
   reload: () => Promise<void>
+  animated: boolean
+  appearance: Appearance
+  writeAppearance: (prefs: Partial<Appearance>) => Promise<void>
   dark: boolean
 }) {
   const [now, setNow] = useState(Date.now)
@@ -172,13 +177,15 @@ function Workspace({
   const { page, tab, query } = trail.current
   const [share, setShare] = useState<Share | null>(null)
   const [record, setRecord] = useState<Delivery | null>(null)
-  const [compact, setCompact] = useState(() => localStorage.getItem('compact') === '1')
+  const [compact, setCompact] = useState(() => readChoice('compact') === '1')
   const [sync, setSync] = useState(!!data.sync)
   const [active, setActive] = useState<Story | null>(null)
   const [queue, setQueue] = useState<Story[]>([])
   const scroller = useRef<HTMLElement>(null)
+  const leavingTop = useRef(0)
   const { prefs } = data
-  const reduce = useReducedMotion()
+  const route = useRef(page + query)
+  const previousLeft = useRef<number | undefined>(undefined)
   const notify = inform
   const run = useCallback(
     async (fn: () => Promise<any>, ok?: string) => {
@@ -193,9 +200,20 @@ function Workspace({
     },
     [notify]
   )
+  // Optimistic reads and bookmarks replace just the changed stories. Keeping
+  // the other objects stable also lets the editorial filters reuse their work.
+  const [groupStories] = useState(() => {
+    const singletons = new WeakMap<Story, Cluster>()
+    return (entries: Story[]) => cluster(entries, true, singletons)
+  })
   const items = useMemo(
-    () => cluster(visibleEntries(data.entries, prefs, data.sources)),
-    [data.entries, prefs, data.sources]
+    () => groupStories(visibleEntries(data.entries, prefs, data.sources)),
+    [data.entries, prefs, data.sources, groupStories]
+  )
+  const candidates = useMemo(() => ({ prefs, rows: new WeakMap<Cluster, Cluster | null>() }), [prefs])
+  const editions = useMemo(
+    () => editionsFor(items, now, data, candidates),
+    [items, now, data.daily, data.sources, candidates]
   )
   const mark = useCallback(
     (list: Story[], value: boolean, openedId?: string) => {
@@ -216,8 +234,9 @@ function Workspace({
     [reload, setData, notify]
   )
   const bookmark = useCallback(
-    (s: Story) => {
+    (s: Story, anchor?: HTMLElement) => {
       const isSaved = !!s.savedAt
+      const burst = bookmarkBurst(anchor, !isSaved)
       const ids = isSaved ? members(s).map((x) => x.id) : [s.id]
       const ts = isSaved ? 0 : Date.now()
       setData((d) => ({
@@ -226,7 +245,10 @@ function Workspace({
       }))
       void window.tide
         .save(ids, !isSaved)
-        .then(() => notify(isSaved ? '已取消收藏' : '已添加到我的收藏'))
+        .then(() => {
+          burst()
+          notify(isSaved ? '已取消收藏' : '已添加到我的收藏')
+        })
         .catch((e) => {
           notify(errText(e), 'error')
           void reload()
@@ -246,6 +268,7 @@ function Workspace({
     (next: Navigation, section: SettingsSection = 'read', q = '', account = '') => {
       setActive(null)
       const top = scroller.current?.scrollTop || 0
+      leavingTop.current = top
       setTrail((t) => {
         const current: Place = {
           page: next,
@@ -265,6 +288,7 @@ function Workspace({
   const search = useCallback((text: string) => navigate('search', 'read', text.trim()), [navigate])
   const travel = useCallback((back: boolean) => {
     const top = scroller.current?.scrollTop || 0
+    leavingTop.current = top
     setTrail((t) => {
       const source = back ? t.past : t.future
       if (!source.length) return t
@@ -276,8 +300,36 @@ function Workspace({
     })
   }, [])
   useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = trail.current.top
+    // Even a no-op scrollTop write forces the new route to lay out immediately.
+    if (scroller.current && (leavingTop.current || trail.current.top))
+      scroller.current.scrollTop = trail.current.top
+    leavingTop.current = 0
   }, [trail.current])
+  // Replace the route immediately. Fade the viewport in place without
+  // retaining the old list or waiting for an exit animation.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (route.current === page + query) return
+    route.current = page + query
+    if (!el || !animated || document.hidden) return
+    const animation = el.animate([{ opacity: 0.86 }, { opacity: 1 }], {
+      duration: 150,
+      easing: 'ease-out'
+    })
+    return () => animation.cancel()
+  }, [page, query, animated])
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const left = previousLeft.current
+    previousLeft.current = undefined
+    if (!el || left === undefined || !animated || document.hidden) return
+    const offset = left - el.offsetLeft
+    const animation = el.animate([{ translate: offset + 'px 0' }, { translate: '0px 0' }], {
+      duration: 235,
+      easing: 'cubic-bezier(.2,.8,.22,1)'
+    })
+    return () => animation.cancel()
+  }, [compact, animated])
   const ref = useRef({ items, data, read, go })
   ref.current = { items, data, read, go }
   useEffect(() => {
@@ -315,10 +367,11 @@ function Workspace({
   const update = useCallback(
     async (p: Partial<Preferences>, keys?: Changes['keys']) =>
       run(async () => {
+        if (onlyAppearance({ prefs: p, keys })) return writeAppearance(p)
         await window.tide.configure({ prefs: p, keys })
         await reload()
       }),
-    [run, reload]
+    [run, reload, writeAppearance]
   )
   const refresh = useCallback(
     () =>
@@ -392,7 +445,11 @@ function Workspace({
     data,
     now,
     prefs,
+    appearance,
+    animated,
+    editions,
     items,
+    groupStories,
     page,
     tab,
     go,
@@ -428,12 +485,15 @@ function Workspace({
       <NewsPage key={page + query} query={query} />
     )
   return (
-    <Ctx.Provider value={ctx}>
-      <div inert={!!selected} className={cx('workspace', compact && 'compact')}>
+    <DeskProvider value={ctx}>
+      {/* ReaderSurface's modal already hides the workspace and traps focus.
+          Toggling inert as well restyles thousands of descendants a second time. */}
+      <div className={cx('workspace', compact && 'compact')}>
         <Sidebar
           compact={compact}
           collapse={() => {
-            localStorage.setItem('compact', compact ? '0' : '1')
+            previousLeft.current = scroller.current?.offsetLeft
+            rememberChoice('compact', compact ? '0' : '1')
             setCompact(!compact)
           }}
         />
@@ -444,46 +504,45 @@ function Workspace({
           forward={trail.future.length ? () => travel(false) : undefined}
         />
         <main ref={scroller} id="news-body">
-          <motion.section
-            className={cx('frame', 'view-' + page)}
-            key={page + query}
-            initial={prefs.motion && !reduce ? { opacity: 0.48, y: 4 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: prefs.motion && !reduce ? 0.16 : 0, ease }}
-          >
+          <section className={cx('frame', 'view-' + page)} key={page + query}>
             {view}
-          </motion.section>
+          </section>
         </main>
         <Reader s={selected} queue={queue} close={() => setActive(null)} />
         <ShareModal value={share} close={() => setShare(null)} />
         <Archive record={record} close={() => setRecord(null)} />
       </div>
-    </Ctx.Provider>
+    </DeskProvider>
   )
 }
 
 function Root() {
+  const [startup] = useState(startupAppearance)
+  const { appearance, receive, write, revision } = useDisplaySettings(defaults)
   const [data, set] = useState<Snapshot>(start)
   const [error, fail] = useState('')
   const [night, setNight] = useState(matchMedia('(prefers-color-scheme: dark)').matches)
   const token = useRef(0)
   const reload = useCallback(async () => {
     const req = ++token.current
+    const before = revision.current
     try {
       const result = await window.tide.snapshot()
       if (req === token.current) {
+        if (before === revision.current) receive(result.prefs)
         set(result)
         fail('')
       }
     } catch (e) {
       if (req === token.current) fail(errText(e))
     }
-  }, [])
+  }, [receive, revision])
   useEffect(() => {
     // A fast sync can finish while the initial snapshot is still in flight,
     // before Workspace mounts. Subscribe first so its final change is not lost.
     const off = window.tide.onEvent((s) => {
       if (s.kind === 'change') void reload()
+      if (s.kind === 'appearance' && s.appearance) receive(s.appearance)
     })
     void reload()
     const query = matchMedia('(prefers-color-scheme: dark)')
@@ -493,19 +552,20 @@ function Root() {
       off()
       query.removeEventListener('change', listener)
     }
-  }, [reload])
+  }, [reload, receive])
   const reduce = useReducedMotion()
-  const p = data.prefs,
-    dark = p.theme === 'dark' || (p.theme === 'system' && night)
+  const p = data.prefs
+  const dark = data.version
+    ? appearance.theme === 'dark' || (appearance.theme === 'system' && night)
+    : startup.dark
+  const animated = (data.version ? appearance.motion : startup.motion) && !reduce
   useTypography(p)
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    document.documentElement.dataset.motion = p.motion && !reduce ? 'yes' : 'no'
-  }, [dark, p.motion, reduce])
+  useAppearance(dark, animated, !!data.version)
   return (
     <MotionConfig
-      transition={p.motion && !reduce ? undefined : { duration: 0 }}
-      reducedMotion={p.motion && !reduce ? 'never' : 'always'}
+      skipAnimations={!animated}
+      transition={animated ? undefined : { duration: 0 }}
+      reducedMotion={animated ? 'never' : 'always'}
     >
       <Controls dark={dark}>
         {error ? (
@@ -516,12 +576,17 @@ function Root() {
             <Button onClick={() => void window.tide.control('quit').catch(() => window.close())}>退出</Button>
           </div>
         ) : !data.version ? (
-          <div className="boot">
-            <img width="52" src="logo.png" alt="速览" />
-            <LoaderCircle className="spin" size={18} />
-          </div>
+          <Launch animated={animated} />
         ) : (
-          <Workspace data={data} setData={set} dark={dark} reload={reload} />
+          <Workspace
+            data={data}
+            setData={set}
+            dark={dark}
+            animated={animated}
+            appearance={appearance}
+            writeAppearance={write}
+            reload={reload}
+          />
         )}
       </Controls>
     </MotionConfig>

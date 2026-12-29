@@ -19,6 +19,14 @@ export const geekIndex = source(
   'media',
   true
 )
+export const leiphoneIndex = source(
+  'leiphone',
+  '雷峰网（Google 新闻收录）',
+  'https://news.google.com/rss/search?q=site%3Awww.leiphone.com&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans',
+  'zh',
+  'media',
+  true
+)
 export const builtins: Source[] = [
   ...xDefaults,
   ...newChannels,

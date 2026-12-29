@@ -38,7 +38,7 @@
   letter-spacing: -0.2px;
 }
 .feed-tabs button.active {
-  color: var(--ink);
+  color: var(--on);
   font-weight: 670;
 }
 .feed-tabs button:hover {
@@ -47,9 +47,14 @@
 .feed-tabs button span {
   position: absolute;
   inset: auto 0 -1px;
-  height: 2.5px;
-  background: var(--accent);
-  border-radius: 2px;
+  height: 3px;
+  background: linear-gradient(90deg, var(--accent) 52%, var(--aqua));
+  border-radius: 4px 4px 1px 1px;
+  pointer-events: none;
+}
+.feed-tabs button:focus-visible {
+  outline-offset: -1px;
+  border-radius: 6px;
 }
 .filter-trigger {
   font-size: 0.8125rem;
@@ -58,9 +63,36 @@
   border-radius: 6px;
 }
 .filter-trigger:hover,
-.filter-trigger.active {
+.filter-trigger.active,
+.filter-trigger[aria-expanded='true'] {
   color: var(--on);
   background: var(--pale);
+}
+.feed-refinements {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.feed-refinements button {
+  color: var(--on);
+  background: var(--pale);
+  min-height: 26px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  max-width: min(230px, 100%);
+}
+.feed-refinements button svg {
+  flex: none;
+}
+.feed-refinements button:hover {
+  background: var(--tint);
+}
+.feed-refinements [role='status'] {
+  margin-left: 4px;
 }
 .story {
   position: relative;
@@ -79,8 +111,8 @@
   box-shadow: 0 0 0 4px var(--quiet);
   background: var(--quiet);
   opacity: 0;
-  transition: opacity var(--speed);
-  border-radius: 7px;
+  transition: opacity var(--speed) var(--ease);
+  border-radius: 9px;
   z-index: -1;
 }
 .story:not([data-reader-return]):hover::before,
@@ -95,6 +127,7 @@
 }
 .story .save:is(.active, :hover) {
   color: var(--on);
+  background: var(--pale);
 }
 .story .story-body {
   display: flex;
@@ -138,6 +171,9 @@
 }
 .story-meta .meta {
   line-height: 18px;
+}
+.story-meta .meta > span:last-child {
+  flex: none;
 }
 .story-meta .meta .source-icon {
   width: 16px !important;
@@ -204,7 +240,7 @@
 }
 .story .photo {
   width: clamp(94px, 7.8vw, 128px);
-  border-radius: 7px;
+  border-radius: 10px;
   aspect-ratio: 1.58;
 }
 .news-list.dense .story-inner {
@@ -238,24 +274,52 @@
   align-items: center;
   gap: 12px;
   font-size: 0.75rem;
-  font-weight: 570;
-  color: var(--sub);
+  font-weight: 620;
+  color: var(--primary);
   padding: 14px 0 2px;
 }
 .date-break::after {
   content: '';
   height: 1px;
-  background: var(--border);
+  background: linear-gradient(90deg, var(--divider), transparent);
   flex: 1;
 }
 .timeline-story time {
-  min-width: 46px;
+  position: relative;
+  min-width: 4rem;
+  padding-right: 1.05rem;
   flex: none;
   color: var(--on);
   font-size: 0.8125rem;
   font-weight: 570;
   line-height: 18px;
-  margin-top: 14px;
+  margin-top: 20px;
+}
+.timeline-story time::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 3px);
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--pale);
+  transition:
+    box-shadow var(--speed),
+    background-color var(--speed);
+}
+.timeline-story.seen time {
+  color: var(--muted);
+}
+.timeline-story.seen time::after {
+  background: var(--scroll);
+  box-shadow: none;
+}
+.timeline-story:not([data-reader-return]):hover time::after,
+.timeline-story:has(:focus-visible) time::after {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--tint);
 }
 .timeline-story .meta > i,
 .timeline-story .meta .source-name + span {
@@ -293,6 +357,103 @@
   line-height: 1.65;
   font-weight: 440;
 }
+.view-twitter .x-auto-translate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 29px;
+  padding: 0 8px;
+  margin-right: 4px;
+  border-radius: 7px;
+  color: var(--sub);
+  font-size: 0.8125rem;
+  font-weight: 560;
+  white-space: nowrap;
+}
+.view-twitter .x-auto-translate[aria-pressed='true'] {
+  background: var(--pale);
+  color: var(--on);
+}
+.view-twitter .x-auto-translate:hover {
+  background: var(--tint);
+  color: var(--on);
+}
+.post-translation .post-pending {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 5px;
+  min-height: 27px;
+}
+.post-translation > span {
+  font-size: 0.75rem;
+}
+.view-twitter .news-list .story:has(.inline-translation) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.view-twitter .news-list .story:has(.inline-translation) .story-body {
+  padding-bottom: 4px;
+}
+.inline-translation {
+  flex: 0 0 100%;
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.story .inline-translation {
+  padding-bottom: 14px;
+}
+.dense .story .inline-translation {
+  padding-bottom: 6px;
+}
+.paper-entry .inline-translation {
+  margin-top: 6px;
+}
+.inline-translation button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--on);
+  min-height: 27px;
+  margin-right: 10px;
+  vertical-align: middle;
+  font-weight: 570;
+  border-radius: 5px;
+}
+.inline-translation button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.inline-translation [role='status'] {
+  font-size: 0.75rem;
+}
+.inline-translation .inline-error {
+  color: var(--warn);
+}
+.inline-result {
+  margin: 6px 0 3px;
+  padding: 10px 14px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 9px 9px 0;
+  background: var(--wash);
+  color: var(--ink);
+  font-size: calc(var(--storytitle) - 0.5px);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  user-select: text;
+}
+:root[data-motion='yes'] .inline-result {
+  transform-origin: center top;
+  animation: translation-open 0.21s var(--ease-out);
+}
+@keyframes translation-open {
+  from {
+    opacity: 0.32;
+    transform: perspective(900px) rotateX(-6deg) translateY(-4px);
+  }
+}
 @container body (width<980px) {
   .feed-tabs {
     gap: 15px;
@@ -311,6 +472,18 @@
   }
   .story {
     gap: 6px;
+  }
+}
+@container body (width<850px) {
+  .view-twitter .story-meta {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .view-twitter .story-meta .official-label {
+    max-width: 100%;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 @media (max-height: 740px) {

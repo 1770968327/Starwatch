@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import { session, resize } from './webview-test.mjs'
+const { page, stop } = await session([])
+const errors = []
+page.on('pageerror', (e) => errors.push(e.message))
+const button = (name) => page.getByRole('button', { name, exact: true })
+try {
+  await page.locator('.workspace').waitFor()
+  await resize(page, 1180, 780)
+  await button('我的关注').click()
+  const input = page.locator('.watchbox input')
+  await input.fill('Codex')
+  await button('添加').click()
+  const term = page.locator('.search-terms button').first()
+  await term.waitFor()
+  assert.equal(await term.getAttribute('aria-pressed'), 'false')
+  await term.click()
+  await page.locator('.search-terms [aria-pressed=true]').waitFor()
+  await button('立即搜索').click()
+  // The self-test host deliberately denies networking. Verify actual bridge + recovery UI.
+  await page.getByText(/1 个异常.*查看采集状态/).click()
+  await page.locator('.health-strip').waitFor()
+  await button('重试异常来源').click()
+  await page.getByText(/连续失败 2 次/).waitFor()
+  await button('设置').click()
+  await page.getByText('优先检查重点 X 账号', { exact: true }).waitFor()
+  await button('AI 翻译与摘要').click()
+  await page.getByText('早报 AI 评分', { exact: true }).waitFor()
+  await page.getByLabel('早报 AI 评分', { exact: true }).click()
+  await page.getByRole('option', { name: '研究与模型' }).click()
+  await page.waitForFunction(async () => (await window.tide.snapshot()).prefs.scoreFocus === 'research')
+  await button('我的关注').click()
+  await term.click()
+  await page.locator('.search-terms [aria-pressed=false]').waitFor()
+  assert.equal(await button('立即搜索').isDisabled(), true)
+  assert.deepEqual(errors, [])
+  console.log('PASS search consent, offline retry, health panel, score preference and revocation')
+} finally {
+  await stop()
+}

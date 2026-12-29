@@ -1,12 +1,24 @@
 import { sync, task, host, emit, Bytes, reply } from './bridge'
-import { morningText, paperFrom } from '../shared/daily'
+import { morningText, originalText, paperFrom } from '../shared/daily'
+import { hash } from '../domain/parse'
 import { accountOf } from '../domain/twitter'
 import { NewsService } from '../domain/service'
+import { translateExcerpt } from '../domain/local-language'
 import { CodexCli } from '../domain/codex'
 import { entryQuery, NewsStore } from '../domain/store'
 import { ProjectLibrary } from '../domain/projects'
 import { briefNotice, sender, storyNotice, testNotice, type Notice } from '../domain/delivery'
-import { CHANNELS, clip, cluster, dateKey, digest, titleOf, type NewsApi, type Signal } from '../shared/model'
+import {
+  CHANNELS,
+  clip,
+  cluster,
+  dateKey,
+  digest,
+  titleOf,
+  onlyAppearance,
+  type NewsApi,
+  type Signal
+} from '../shared/model'
 import { publicError, publicUrl } from './http'
 import { purposes, tokenCount, unknownCount, CREDIT_SCALE } from '../shared/usage'
 
@@ -82,6 +94,7 @@ function boot(version: string, selfCheck: boolean) {
   })
   const library = new ProjectLibrary(store)
   handle('projects', (refresh) => (refresh === true ? library.refresh() : library.current()))
+  handle('trending', () => library.trending())
   handle('searchProjects', (q, more) => library.search(q, more === true))
   handle('saveProject', (repo, value) => library.save(repo, value === true))
   handle('openProject', (repo) => host('link', library.url(repo)))
@@ -91,7 +104,7 @@ function boot(version: string, selfCheck: boolean) {
     return host('link', 'https://x.com/' + accountOf(s.url))
   })
   handle('makeDaily', () => svc.daily.run(Date.now(), svc.news()))
-  handle('refresh', () => svc.refresh())
+  handle('refresh', (scope) => svc.refresh(scope === 'search' || scope === 'failed' ? scope : undefined))
   handle('read', (ids, v, openedId) => store.mark(ids, 'readAt', v === true, openedId))
   handle('clearHistory', () => store.clearHistory())
   handle('save', (ids, v) => store.mark(ids, 'savedAt', v === true))
@@ -99,6 +112,11 @@ function boot(version: string, selfCheck: boolean) {
   handle('configure', async (changes) => {
     const old = store.prefs()
     const next = store.configure(changes)
+    if (onlyAppearance(changes)) {
+      // A palette change shouldn't make every window fetch the story archive.
+      broadcast({ kind: 'appearance', appearance: { theme: next.theme, motion: next.motion } })
+      return
+    }
     if (next.startup !== old.startup) {
       try {
         await host('startup', next.startup)
@@ -121,6 +139,27 @@ function boot(version: string, selfCheck: boolean) {
   handle('testCodex', (model) => svc.testCodex(model))
   handle('cancelCodexTest', () => svc.cancelCodexTest())
   handle('translate', (id, mode) => svc.translate(id, mode))
+  handle('translateExcerpt', async (text, postId) => {
+    const local = () => translateExcerpt(text, (lines) => task('translate', lines), !!postId)
+    if (typeof postId !== 'string' || !postId || postId.length > 128) return local()
+    const story = store.story(postId)
+    if (!story?.source.startsWith('x-') || story.lang !== 'en' || originalText(story) !== text) return local()
+    const revision = hash('opus-en-zh-v1\n' + text)
+    const cached = store.postTranslation(postId, revision)
+    if (cached) return { text: cached, partial: false }
+    const result = await local()
+    if (!result.partial && result.text.length <= 12000) {
+      const current = store.story(postId)
+      if (current && originalText(current) === text) {
+        try {
+          store.savePostTranslation(postId, revision, result.text)
+        } catch {
+          // A full disk must not discard a translation the reader can already use.
+        }
+      }
+    }
+    return result
+  })
   handle('detail', async (id, force) => svc.full.attach(id, await svc.detail(id, force === true)))
   handle('translateBody', (id, rev, provider, continuation) =>
     svc.full.step(id, rev, provider, continuation === true)

@@ -57,6 +57,25 @@ export const proper = new RegExp(
   'g'
 )
 const markers = ['XYZ', 'ABC', 'DEF', 'UVW', 'KLM', 'PQR', 'JKL', 'RST', 'CDE', 'FGH']
+// Short social posts give the offline model very little context for product
+// names and technical nouns. Protect these like the identifiers above.
+const postTerms = new Map([
+  ['GPU fleet', 'GPU 集群'],
+  ['base model', '基础模型'],
+  ['post-training', '后训练'],
+  ['codebase', '代码库'],
+  ['codebases', '代码库'],
+  ['pull request', '拉取请求'],
+  ['pull requests', '拉取请求'],
+  ['prompting', '提示词'],
+  ['Plus reset', 'Plus 额度重置'],
+  ['Pro reset', 'Pro 额度重置']
+])
+const postTokens = new RegExp(
+  String.raw`\b(?:${[...postTerms.keys()].join('|')}|MiniMax M\d+(?:\.\d+)?|Plus(?= (?:plan|quota|credits|users)))\b|(?:pic\.)?twitter\.com\/\S+|` +
+    proper.source,
+  'g'
+)
 function term(value: string) {
   const m = value.match(/^(\d{1,2}(?::\d{2})?)\s*(am|pm)\b(?:\s+([A-Z]{2,4}))?$/i)
   if (!m) return value
@@ -120,24 +139,38 @@ function excerpts(lines: string[], title: string) {
     .map((x) => x.text)
 }
 
-function prepare(text: string, alternate = false) {
+function prepare(text: string, alternate = false, post = false) {
+  const tokens = post ? postTokens : proper
+  // A standalone launch time is a complete fragment. Translating it word
+  // by word can drop the distinction between a deadline and a fixed time.
+  const launch =
+    post && /^Lands (at|by) ((?:1[0-2]|[1-9])(?::[0-5]\d)?\s*[ap]m(?: [A-Z]{2,4})?)[.!]?$/i.exec(text)
+  const fixed = launch
+    ? '将于 ' + term(launch[2]) + (launch[1].toLowerCase() === 'by' ? '前' : '') + '上线。'
+    : post && postTerms.get(text)
+  const source = post
+    ? text
+        .replace(/^(join @.+?) live with (?=@)/i, '$1 for a live broadcast with ')
+        .replace(/\bbrownfield (?=codebases?\b)/gi, 'existing ')
+    : text
   // With no object or location, "locked in" often describes concentration.
-  const normalized = text
+  const normalized = source
     .replace(
       /\b(i|we|you|he|she|they)((?: (?:really|indeed|finally|already|had|have|has)){0,3}) locked in(?=[.!?]?\s*$)/i,
       '$1$2 focused completely'
     )
     .replace(/\blivestream\b/gi, 'live broadcast')
   const words = new Map<string, string>()
-  const input = normalized.replace(proper, (word) => {
+  const input = normalized.replace(tokens, (word) => {
     if (words.size >= markers.length) return word
     const key = alternate ? 'AI' + String(words.size + 1).padStart(3, '0') : markers[words.size]
     if (text.includes(key)) return word
-    words.set(key, term(word))
+    words.set(key, (post && postTerms.get(word)) || term(word))
     return key
   })
-  const withoutNames = text.replace(proper, '')
+  const withoutNames = text.replace(tokens, '')
   const needsTranslation =
+    !fixed &&
     /[a-z]{2,}/i.test(withoutNames) &&
     (!isChinese(text) ||
       (withoutNames.match(/[a-z]/gi)?.length || 0) > (text.match(/[\u3400-\u9fff]/g)?.length || 0) * 4)
@@ -160,7 +193,7 @@ function prepare(text: string, alternate = false) {
     if (/features?\b/i.test(text)) clean = clean.replace(/新(?:的)?(?:特点|特性)/g, '新功能')
     if (/\binference\b/i.test(text)) clean = clean.replace(/推论/g, '推理')
     if (/\bmodel(s)?\b/i.test(text)) clean = clean.replace(/语言模式/g, '语言模型')
-    return clean
+    const restored = clean
       .replace(/([^\d]),\s*/g, '$1，')
       .replace(/,\s*(?!\d)/g, '，')
       .replace(/:(?!\d)\s*/g, '：')
@@ -172,8 +205,9 @@ function prepare(text: string, alternate = false) {
       .replace(placeholders, (k) => words.get(k) ?? k)
       .replace(/([\u3400-\u9fff])([a-zA-Z])/g, '$1 $2')
       .replace(/([a-zA-Z])([\u3400-\u9fff])/g, '$1 $2')
+    return post ? restored.replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff：])/g, '$1') : restored
   }
-  return { text, input, needsTranslation, restore, masked: words.size > 0 }
+  return { text: fixed || text, input, needsTranslation, restore, masked: words.size > 0 }
 }
 
 export async function localSummary(story: Story, store: NewsStore, translate: LocalTranslator) {
@@ -192,25 +226,8 @@ export async function localSummary(story: Story, store: NewsStore, translate: Lo
   const short = post && lines.length <= 8 && body.length <= 680
   let parts = short ? lines : post ? excerpts(lines, '') : [story.title, ...excerpts(lines, story.title)]
   if (!parts.length) parts = [story.title]
-  const plan = parts.map((s) => prepare(s))
-  const translated = parts.slice()
-  let pending = plan.flatMap((p, i) => (p.needsTranslation ? [i] : []))
-  let incomplete = false
-  for (let attempt = 0; attempt < 2 && pending.length; attempt++) {
-    const jobs = pending.map((i) => (attempt ? prepare(parts[i], true) : plan[i]))
-    const outputs = await translate(jobs.map((p) => p.input))
-    if (outputs.length !== jobs.length) throw Error('本地翻译没有返回完整结果，请重试。')
-    const retry: number[] = []
-    for (let j = 0; j < jobs.length; j++) {
-      const restored = jobs[j].restore(outputs[j] || '')
-      if (restored) translated[pending[j]] = restored
-      else if (!attempt && jobs[j].masked) retry.push(pending[j])
-      else incomplete = true
-    }
-    pending = retry
-  }
+  const { translated, incomplete, changed } = await translateParts(parts, translate)
   const [title, ...more] = translated
-  const changed = translated.some((line, i) => line !== parts[i])
   const format = incomplete
     ? 'partial'
     : short
@@ -226,4 +243,75 @@ export async function localSummary(story: Story, store: NewsStore, translate: Lo
   if (previous.translationKind === 'ai' || previous.translationKind === 'codex') return previous
   store.setLanguage(story.id, clip(title, 400), clip(more.join('\n'), 1000), 'local', format)
   return store.story(story.id)!
+}
+
+// Translate the displayed source independently of the saved summary and reading state.
+export async function translateExcerpt(text: string, translate: LocalTranslator, post = false) {
+  if (typeof text !== 'string' || !text.trim() || text.length > 12000)
+    throw Error('请提供 1 至 12000 字的原文')
+  const paragraphs = text
+    .split(/\n+/)
+    .filter((s) => s.trim())
+    .map((line) => {
+      // Keep trailing media and short links out of the tokenizer altogether.
+      // This also protects link-only lines and links glued to the last word.
+      const links = post
+        ? line.match(
+            /(?:https?:\/\/|pic\.twitter\.com\/)\S+(?:\s+(?:https?:\/\/|pic\.twitter\.com\/)\S+)*\s*$/i
+          )?.[0]
+        : ''
+      return { parts: split(links ? line.slice(0, -links.length) : line), links: links?.trim() }
+    })
+  const { translated, incomplete, changed } = await translateParts(
+    paragraphs.flatMap((p) => p.parts),
+    translate,
+    post
+  )
+  if (!changed) throw Error('未生成可用的中文译文，已保留原文')
+  let index = 0
+  // The local model sometimes drops a final stop between two short sentences.
+  function sentence(original: string) {
+    const value = translated[index++]
+    if (value === original || /[。？！.!?…」”]$/.test(value)) return value
+    if (original.endsWith('?')) return value + '？'
+    if (original.endsWith('!')) return value + '！'
+    return original.endsWith('.') ? value + '。' : value
+  }
+  const result = paragraphs
+    .map(({ parts, links }) => {
+      const prose = parts
+        .map(sentence)
+        .join(' ')
+        .replace(/([。！？]) (?=[\u3400-\u9fff])/g, '$1')
+      return [prose, links].filter(Boolean).join(' ')
+    })
+    .join('\n')
+  return { text: result, partial: incomplete }
+}
+
+async function translateParts(parts: string[], translate: LocalTranslator, post = false) {
+  const plan = parts.map((s) => prepare(s, false, post))
+  const translated = plan.map((p) => p.text)
+  let pending = plan.flatMap((p, i) => (p.needsTranslation ? [i] : []))
+  let incomplete = false
+  for (let attempt = 0; attempt < 2 && pending.length; attempt++) {
+    const jobs = pending.map((i) => (attempt ? prepare(parts[i], true, post) : plan[i]))
+    const outputs: string[] = []
+    for (let start = 0; start < jobs.length; start += 12) {
+      const batch = jobs.slice(start, start + 12)
+      const result = await translate(batch.map((p) => p.input))
+      if (result.length !== batch.length) throw Error('本地翻译没有返回完整结果，请重试。')
+      outputs.push(...result)
+    }
+    const retry: number[] = []
+    for (let j = 0; j < jobs.length; j++) {
+      const restored = jobs[j].restore(outputs[j] || '')
+      if (restored) translated[pending[j]] = restored
+      else if (!attempt && jobs[j].masked) retry.push(pending[j])
+      else incomplete = true
+    }
+    pending = retry
+  }
+  const changed = translated.some((line, i) => line !== parts[i])
+  return { translated, incomplete, changed }
 }

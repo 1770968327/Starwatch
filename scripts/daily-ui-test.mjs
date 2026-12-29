@@ -77,6 +77,8 @@ for (let i = 0; i < 30; i++) {
         )
   cards.push({
     id,
+    aiScore: 9,
+    scoreReason: '涉及产品可用范围。',
     title,
     body,
     ...(i === 1
@@ -101,6 +103,8 @@ try {
   assert.equal(await page.evaluate(() => window.tide.initialView), 'brief')
   await page.locator('.paper-entry').first().waitFor()
   assert.equal(await page.locator('.paper-entry').count(), 30)
+  assert.equal(await page.locator('.brief-score').first().textContent(), 'AI 9/10')
+  assert.match(await page.locator('.score-reason').first().textContent(), /产品可用范围/)
   assert.equal(await page.locator('.paper-toc button').count(), 30)
   const leads = page.locator('.paper-leads button')
   assert.equal(await leads.count(), 6)
@@ -187,7 +191,9 @@ try {
   const week = editions.getByRole('tab', { name: '每周回顾' })
   const slider = await editions.locator('.edition-slider').elementHandle()
   const verifyEdition = async (tab, content) => {
-    // Radix shifts focus on the next task for keyboard navigation. Wait for the requested panel first.
+    // Both editions have a .paper-cover. Radix applies keyboard selection on
+    // the next task, so the outgoing weekly cover alone cannot signal morning.
+    await tab.and(page.locator('[aria-selected="true"]')).waitFor()
     await page.locator('.edition-page[data-state=active]').locator(content).waitFor()
     await page.waitForFunction(() => {
       const pages = document.querySelectorAll('.edition-page')
@@ -208,7 +214,7 @@ try {
     assert.equal(await page.getByRole('tabpanel').locator(content).count(), 1)
     assert.equal(await page.locator('#news-body').evaluate((el) => el.scrollLeft), 0)
   }
-  await verifyEdition(morning, '.paper-cover')
+  await verifyEdition(morning, '.paper-cover:not(.week)')
   await week.click()
   await verifyEdition(week, '.brief-cover.week')
   assert.equal(
@@ -218,7 +224,7 @@ try {
     'none'
   )
   await week.press('ArrowLeft')
-  await verifyEdition(morning, '.paper-cover')
+  await verifyEdition(morning, '.paper-cover:not(.week)')
   assert(
     await morning.evaluate(
       (el) => el === document.activeElement && getComputedStyle(el).outlineStyle !== 'none'
@@ -230,7 +236,7 @@ try {
     await tab.click()
     await page.waitForTimeout(55)
   }
-  await verifyEdition(morning, '.paper-cover')
+  await verifyEdition(morning, '.paper-cover:not(.week)')
   assert.equal(await page.locator('.paper-entry').count(), 30)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.waitForFunction(() => document.documentElement.dataset.motion === 'no')
@@ -238,7 +244,7 @@ try {
   assert.equal(await page.locator('.edition-page').count(), 1)
   await verifyEdition(week, '.brief-cover.week')
   await morning.click()
-  await verifyEdition(morning, '.paper-cover')
+  await verifyEdition(morning, '.paper-cover:not(.week)')
   await trigger.press('Enter')
   await page.locator('.mix-list').waitFor()
   assert.equal(await page.locator('.mix-reveal').count(), 0)

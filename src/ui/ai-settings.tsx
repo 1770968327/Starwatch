@@ -17,6 +17,12 @@ import { UsageEntry, useUsageToday } from './usage'
 import { protection } from '../shared/usage'
 
 const elapsed = (ms: number) => (ms >= 1000 ? (ms / 1000).toFixed(2) + ' 秒' : ms + ' ms')
+const cliStates = {
+  missing: '未检测到 CLI',
+  'signed-out': '未登录',
+  unsupported: '版本不支持',
+  unavailable: '暂不可用'
+}
 
 function Timer({ started }: { started: number }) {
   const [duration, set] = useState(() => Math.max(0, Date.now() - started))
@@ -25,7 +31,7 @@ function Timer({ started }: { started: number }) {
     return () => clearInterval(id)
   }, [started])
   return (
-    <span className="probe-clock">
+    <span className="probe-clock" aria-live="off">
       <LoaderCircle size={13} className="spin" />
       等待回复 · {(duration / 1000).toFixed(1)} 秒
     </span>
@@ -33,7 +39,7 @@ function Timer({ started }: { started: number }) {
 }
 
 export function AiSettings({ open }: { open: (v: 'ai') => void }) {
-  const { data, prefs: p, update, run, reload, now, notify } = useDesk()
+  const { data, prefs: p, animated, update, run, reload, now, notify } = useDesk()
   const [info, setInfo] = useState<CodexInfo>()
   const [scanning, setScanning] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -57,6 +63,7 @@ export function AiSettings({ open }: { open: (v: 'ai') => void }) {
   const probe = probes.find((t) => t.model === chosen)
   const login =
     info?.login === 'chatgpt' ? 'ChatGPT 已登录' : info?.login === 'api' ? 'API Key 已登录' : '已登录'
+  const state = scanning || !info ? 'checking' : info.status
   const health = data.codexCheck
   async function inspect(refresh: boolean) {
     const id = ++scan.current
@@ -133,9 +140,11 @@ export function AiSettings({ open }: { open: (v: 'ai') => void }) {
   return (
     <>
       <section className="option-group ai-settings">
-        <h2>正文翻译与摘要</h2>
+        <h2 data-setting-anchor tabIndex={-1}>
+          正文翻译与摘要
+        </h2>
         <p>打开文章后点「翻译全文」，可切换中文、双语和原文。暂停后可从已保存的进度继续。</p>
-        <div className="sheet provider-sheet">
+        <div className="sheet provider-sheet" role="group" aria-label="翻译与摘要服务">
           <div className={cx('provider-row', useCodex && 'chosen-provider')} data-provider="codex">
             <label className="provider-label">
               {radio('codex', 'Codex CLI', !ready || !listed || scanning)}
@@ -144,15 +153,17 @@ export function AiSettings({ open }: { open: (v: 'ai') => void }) {
               </span>
               <span className="provider-copy">
                 <span className="provider-name">Codex CLI {useCodex && <small>当前</small>}</span>
-                <span className="provider-desc">
-                  {ready && (
-                    <span className="cli-login">
-                      <i />
-                      {login}
-                    </span>
-                  )}
+                <span className="provider-desc" role="status" aria-atomic="true">
+                  <span className="cli-login" data-state={state}>
+                    <i aria-hidden="true" className={animated && state === 'ready' ? 'merged' : undefined} />
+                    {state === 'checking'
+                      ? '正在检测本机 CLI…'
+                      : state === 'ready'
+                        ? login
+                        : cliStates[state]}
+                  </span>
                   {info?.version && <span>v{info.version}</span>}
-                  {!info ? '正在检测本机 CLI…' : ready ? models.length + ' 个模型' : '当前不可用'}
+                  {ready && <span>{models.length} 个模型</span>}
                 </span>
               </span>
             </label>
@@ -161,8 +172,9 @@ export function AiSettings({ open }: { open: (v: 'ai') => void }) {
                 <Button
                   variant="ghost"
                   aria-label="刷新模型"
+                  aria-busy={scanning}
                   disabled={!!testing || scanning || saving}
-                  icon={<RefreshCw size={15} className={scanning ? 'spin' : ''} />}
+                  icon={<RefreshCw size={15} className={scanning && animated ? 'spin' : ''} />}
                   onClick={() => void inspect(true)}
                 />
               </Tooltip>
@@ -212,7 +224,7 @@ export function AiSettings({ open }: { open: (v: 'ai') => void }) {
                 </Button>
               )}
             </div>
-            <div className="cli-extra" role="status">
+            <div className="cli-extra" role="status" aria-live={testing ? 'off' : 'polite'}>
               {codeNote && <span className="attention">{codeNote}</span>}
               {testing ? (
                 <Timer started={testing.started} />
@@ -316,12 +328,34 @@ export function AiSettings({ open }: { open: (v: 'ai') => void }) {
             </span>
           </div>
         </div>
+        <h2 data-setting-anchor tabIndex={-1}>
+          自动处理
+        </h2>
         <div className="sheet auto-sheet">
+          <div className="option">
+            <div>
+              <strong>早报 AI 评分</strong>
+              <p>
+                Codex 整理早报时给入选消息打 0–10 分并说明依据。沿用早报额度保护，不额外调用。下次整理时生效。
+              </p>
+            </div>
+            <Select
+              aria-label="早报 AI 评分"
+              value={p.scoreFocus}
+              style={{ width: 160 }}
+              options={[
+                { value: 'balanced', label: '均衡关注' },
+                { value: 'tools', label: '工具与开源' },
+                { value: 'research', label: '研究与模型' }
+              ]}
+              onChange={(scoreFocus) => void update({ scoreFocus })}
+            />
+          </div>
           {useCodex && (
             <div className="option">
               <div>
                 <strong>Codex 自动整理早报</strong>
-                <p>
+                <p className={blocked && p.codexDaily ? 'ai-paused' : undefined}>
                   {blocked && p.codexDaily
                     ? blocked + '，自动整理已暂停。'
                     : '每天 ' +
@@ -340,7 +374,13 @@ export function AiSettings({ open }: { open: (v: 'ai') => void }) {
           <div className="option">
             <div>
               <strong>自动生成高分英文新闻摘要</strong>
-              <p>
+              <p
+                className={
+                  selected !== 'local' && automatic && (paused || (useCodex && blocked))
+                    ? 'ai-paused'
+                    : undefined
+                }
+              >
                 {selected === 'local'
                   ? '离线模式仅在阅读页手动生成。'
                   : useCodex && blocked && automatic

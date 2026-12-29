@@ -26,7 +26,7 @@ export const follows: Follow[] = [
   { handle: 'Kimi_Moonshot', name: 'Kimi', role: 'company' },
   { handle: 'Zai_org', name: 'GLM · Z.ai', role: 'company' },
   { handle: 'Alibaba_Qwen', name: 'Qwen', role: 'company' },
-  { handle: 'MiniMax_AI', name: 'MiniMax', role: 'company' },
+  { handle: 'MiniMax__AI', name: 'MiniMax', role: 'company' },
   { handle: 'MistralAI', name: 'Mistral', role: 'company' },
   { handle: 'LangChain', name: 'LangChain', role: 'company' },
   { handle: 'vercel', name: 'Vercel', role: 'company' },
@@ -43,9 +43,13 @@ export const optionalProfiles: Follow[] = [
   { handle: 'mntruell', name: 'Michael Truell', role: 'person' },
   { handle: 'lydiahallie', name: 'Lydia Hallie', role: 'person' }
 ]
-export const xIndex = new Map(
-  [...follows, ...optionalProfiles].map((a) => ['x-' + a.handle.toLowerCase(), a])
-)
+// Keep the persisted subscription ID (including priority, mute state and past posts)
+// when the company changes the handle linked from its official site.
+function subscriptionId(a: Follow) {
+  return a.handle === 'MiniMax__AI' ? 'x-minimax_ai' : 'x-' + a.handle.toLowerCase()
+}
+export const xIndex = new Map([...follows, ...optionalProfiles].map((a) => [subscriptionId(a), a]))
+export const xHandle = (id: string) => (xIndex.get(id)?.handle || id.slice(2)).toLowerCase()
 export const officialX = (id: string) => xIndex.get(id)?.product
 export const priorityX = (s: Source) => s.group === 'twitter' && (!!officialX(s.id) || s.xPriority === true)
 export const priorityXIds = (sources: Source[]) =>
@@ -54,7 +58,7 @@ export const priorityXIds = (sources: Source[]) =>
 export const isCompanyX = (id: string) => !!officialX(id) || xIndex.get(id)?.role === 'company'
 export const isExpertX = (id: string) => xIndex.get(id)?.role === 'person'
 export const xDefaults: Source[] = follows.map((a) => ({
-  id: 'x-' + a.handle.toLowerCase(),
+  id: subscriptionId(a),
   name: a.name + ' @' + a.handle,
   url: 'https://x.com/' + a.handle.toLowerCase(),
   lang: 'en',

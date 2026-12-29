@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Button, Modal, Tooltip } from './controls'
+import type { editionsFor } from './editions'
 import { RadioGroup, RadioGroupItem } from './components/ui/radio-group'
-import { motion } from 'motion/react'
 import {
   Bookmark,
   CalendarDays,
@@ -13,10 +13,13 @@ import {
   Clipboard,
   ExternalLink,
   GitBranch,
+  LoaderCircle,
+  Newspaper,
   Radio as Broadcast,
   Rss,
   Send,
   Settings2,
+  Smartphone,
   X
 } from 'lucide-react'
 import {
@@ -42,7 +45,11 @@ export interface Desk {
   data: Snapshot
   now: number
   prefs: Preferences
+  appearance: Pick<Preferences, 'theme' | 'motion'>
+  animated: boolean
+  editions: ReturnType<typeof editionsFor>
   items: Cluster[]
+  groupStories: (entries: Story[]) => Cluster[]
   memory: Map<string, unknown>
   viewAccount: (id: string) => void
   page: Navigation
@@ -50,7 +57,7 @@ export interface Desk {
   go: (v: Navigation, section?: SettingsSection) => void
   search: (text: string) => void
   read: (story: Story, collection?: Story[]) => void
-  bookmark: (s: Story) => void
+  bookmark: (s: Story, anchor?: HTMLElement) => void
   mark: (items: Story[], value: boolean) => void
   notify: (msg: string, kind?: 'success' | 'info' | 'error') => void
   update: (p: Partial<Preferences>, keys?: Changes['keys']) => Promise<boolean>
@@ -61,8 +68,24 @@ export interface Desk {
   run: (fn: () => Promise<any>, msg?: string) => Promise<boolean>
   archive: (d: Delivery) => void
 }
-export const Ctx = createContext<Desk | null>(null)
+const Ctx = createContext<Desk | null>(null)
 export const useDesk = () => useContext(Ctx)!
+// An open reader, sync notification or bookmark change shouldn't invalidate
+// every row's tooltip, timestamp and thumbnail in a long feed.
+const StoryContext = createContext<Pick<Desk, 'page' | 'prefs' | 'bookmark'> | null>(null)
+const StoryClock = createContext(0)
+export const useStoryContext = () => useContext(StoryContext)!
+export function DeskProvider({ value, children }: { value: Desk; children: React.ReactNode }) {
+  const { page, prefs, bookmark } = value
+  const story = React.useMemo(() => ({ page, prefs, bookmark }), [page, prefs, bookmark])
+  return (
+    <Ctx.Provider value={value}>
+      <StoryContext.Provider value={story}>
+        <StoryClock.Provider value={value.now}>{children}</StoryClock.Provider>
+      </StoryContext.Provider>
+    </Ctx.Provider>
+  )
+}
 // Per-navigation memory lives in RAM only. Filters and list limits travel with the page.
 export function usePageState<T>(name: string, initial: T) {
   const { memory } = useDesk()
@@ -77,12 +100,6 @@ export const asGroup = (s: Story): Cluster => ({ ...s, related: (s as Cluster).r
 export const members = (s: Story) => [s, ...((s as Cluster).related || [])]
 export const uniqueSources = (s: Story) => new Set(members(s).map((x) => x.source)).size
 export const errText = (e: unknown) => (e instanceof Error ? e.message : '操作未完成')
-export const fade = {
-  initial: { opacity: 0, y: 5 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -3 },
-  transition: { duration: 0.19 }
-}
 export const ease = [0.24, 0.78, 0.26, 1] as const
 
 // A desktop session may span changes to Windows' animation setting.
@@ -185,7 +202,7 @@ export function SourceIcon({ id, name, size = 17 }: { id: string; name: string; 
   )
 }
 export function Info({ s, sourceOnly = false }: { s: Story; sourceOnly?: boolean }) {
-  const { now } = useDesk()
+  const now = useContext(StoryClock)
   return (
     <span className="meta">
       <SourceIcon id={s.source} name={s.sourceName} />
@@ -270,7 +287,7 @@ export function WindowControls() {
   )
 }
 export function Save({ s }: { s: Story }) {
-  const { bookmark } = useDesk()
+  const { bookmark } = useStoryContext()
   return (
     <IconBtn
       label={s.savedAt ? '取消收藏' : '收藏报道'}
@@ -278,15 +295,12 @@ export function Save({ s }: { s: Story }) {
       aria-pressed={!!s.savedAt}
       onClick={(ev) => {
         ev.stopPropagation()
-        bookmark(s)
+        bookmark(s, ev.currentTarget)
       }}
     >
-      <motion.span
-        animate={s.savedAt ? { scale: [1, 1.23, 0.96, 1] } : { scale: 1 }}
-        transition={{ duration: 0.34 }}
-      >
+      <span>
         <Bookmark size={17} fill={s.savedAt ? 'currentColor' : 'none'} />
-      </motion.span>
+      </span>
     </IconBtn>
   )
 }
@@ -298,33 +312,48 @@ export function TopicTag({ text }: { text: string }) {
   )
 }
 const thumbs = new Map<string, string>()
+const loadingThumbs = new Map<string, Promise<string | null>>()
 export function Photo({ s, large = false }: { s: Story; large?: boolean }) {
-  const { prefs } = useDesk()
-  const [src, setSrc] = useState(thumbs.get(s.id) || '')
+  const { prefs } = useStoryContext()
+  if (!prefs.images || !s.image) return null
+  const key = s.id + ':' + s.image
+  return <Thumbnail key={key} id={s.id} cacheKey={key} large={large} />
+}
+
+// A story may be visible in the cover, feed and reader simultaneously.
+// Share the native request, but never reuse a previous story's decoded image.
+function Thumbnail({ id, cacheKey, large }: { id: string; cacheKey: string; large: boolean }) {
+  const [src, setSrc] = useState(() => thumbs.get(cacheKey) || '')
   const [fail, setFail] = useState(false)
   const frame = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    setFail(false)
-    setSrc(thumbs.get(s.id) || '')
     const node = frame.current
-    if (!node || !s.image || !prefs.images || thumbs.has(s.id)) return
+    if (!node || src) return
     let active = true
     const io = new IntersectionObserver(
       (entries) => {
         if (!entries.some((n) => n.isIntersecting) || !active) return
         io.disconnect()
-        window.tide
-          .picture(s.id)
-          .then((data) => {
-            if (data) {
-              if (thumbs.size > 200) thumbs.delete(thumbs.keys().next().value!)
-              thumbs.set(s.id, data)
-              if (active) setSrc(data)
-            } else if (active) setFail(true)
-          })
-          .catch(() => {
-            if (active) setFail(true)
-          })
+        const cached = thumbs.get(cacheKey)
+        if (cached) return setSrc(cached)
+        let load = loadingThumbs.get(cacheKey)
+        if (!load) {
+          load = window.tide
+            .picture(id)
+            .then((data) => {
+              if (data) {
+                if (thumbs.size >= 200) thumbs.delete(thumbs.keys().next().value!)
+                thumbs.set(cacheKey, data)
+              }
+              return data || null
+            })
+            .catch(() => null)
+            .finally(() => loadingThumbs.delete(cacheKey))
+          loadingThumbs.set(cacheKey, load)
+        }
+        void load.then((data) => {
+          if (active) data ? setSrc(data) : setFail(true)
+        })
       },
       { rootMargin: '180px' }
     )
@@ -333,11 +362,21 @@ export function Photo({ s, large = false }: { s: Story; large?: boolean }) {
       active = false
       io.disconnect()
     }
-  }, [s.id, s.image, prefs.images])
-  if (!s.image || !prefs.images || fail) return null
+  }, [id, cacheKey, src])
+  if (fail) return null
   return (
     <div className={cx('photo', large && 'large', !src && 'skeleton')} ref={frame}>
-      {src && <img alt="" decoding="async" src={src} onError={() => setFail(true)} />}
+      {src && (
+        <img
+          alt=""
+          decoding="async"
+          src={src}
+          onError={() => {
+            thumbs.delete(cacheKey)
+            setFail(true)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -354,11 +393,44 @@ export function Empty({
 }) {
   return (
     <div className="empty">
-      <div className="empty-symbol">{icon || <Rss size={30} strokeWidth={1.65} />}</div>
+      <div className="empty-symbol" aria-hidden="true">
+        {icon || <Rss size={30} strokeWidth={1.65} />}
+      </div>
       <h3>{title}</h3>
       {desc && <p>{desc}</p>}
       {action}
     </div>
+  )
+}
+export function EmptyFeed({ title = '暂时没有新闻' }: { title?: string }) {
+  const { data, go, sync, refresh } = useDesk()
+  const enabled = data.sources.some((source) => source.enabled && source.id !== 'github-picks')
+  return (
+    <Empty
+      icon={sync ? <LoaderCircle className="spin" /> : <Newspaper />}
+      title={sync ? '正在读取新闻' : enabled ? title : '还没有启用的订阅源'}
+      desc={
+        sync
+          ? '同步完成后会自动显示新报道。'
+          : enabled
+            ? '可以重新同步，或检查已启用的来源与筛选条件。'
+            : '先选择感兴趣的来源，再同步新闻。'
+      }
+      action={
+        !sync && (
+          <div className="actions">
+            <Button variant={enabled ? 'outline' : 'default'} onClick={() => go('sources')}>
+              管理订阅源
+            </Button>
+            {enabled && (
+              <Button variant="default" onClick={refresh}>
+                重新同步
+              </Button>
+            )}
+          </div>
+        )
+      }
+    />
   )
 }
 export function SyncHint() {
@@ -389,7 +461,7 @@ export function ShareModal({ value, close }: { value: Share | null; close: () =>
   }, [value])
   const testable = data.secrets.server || data.secrets.wecom
   async function send() {
-    if (!value) return
+    if (!value || busy) return
     if (!testable) {
       close()
       go('settings', 'notify')
@@ -407,7 +479,7 @@ export function ShareModal({ value, close }: { value: Share | null; close: () =>
     <Modal
       open={!!value}
       title="发送到手机"
-
+      className="share-sheet"
       width={440}
       onCancel={close}
       mask={{ closable: !busy }}
@@ -418,10 +490,11 @@ export function ShareModal({ value, close }: { value: Share | null; close: () =>
     >
       {testable ? (
         <div className="v-fields">
-          <p>{value?.label}</p>
+          <p className="share-preview">{value?.label}</p>
           <RadioGroup
             className="radio-stack"
             value={choose}
+            disabled={busy}
             onValueChange={(v) => setChoose(v as Channel)}
             aria-label="发送渠道"
           >
@@ -434,14 +507,17 @@ export function ShareModal({ value, close }: { value: Share | null; close: () =>
                 </label>
               ))}
           </RadioGroup>
-          <small>
+          <small role="status">
             {choose === 'wecom'
               ? '将立即发送给该企业微信群的所有成员。'
               : '手动发送会占用 Server酱 的推送额度。'}
           </small>
         </div>
       ) : (
-        <p className="modal-intro">先绑定微信服务号或企业微信群机器人，即可将这条内容发到手机。</p>
+        <div className="share-connect">
+          <Smartphone size={22} aria-hidden />
+          <p className="modal-intro">先绑定微信服务号或企业微信群机器人，即可将这条内容发到手机。</p>
+        </div>
       )}
     </Modal>
   )
@@ -477,15 +553,7 @@ export function ReadOriginal({ s }: { s: Story }) {
 export function Archive({ record, close }: { record: Delivery | null; close: () => void }) {
   const { data, read } = useDesk()
   return (
-    <Modal
-      open={!!record}
-      title={record?.title}
-
-      width={600}
-      onCancel={close}
-
-      footer={null}
-    >
+    <Modal open={!!record} title={record?.title} width={600} onCancel={close} footer={null}>
       {record && (
         <div className="log-archive">
           <div className="muted">

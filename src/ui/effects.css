@@ -1,0 +1,403 @@
+/* Motion stays on small surfaces and the current viewport. Nothing tracks
+   pointer movement or scroll, and every idle state is a static drawing. */
+:root {
+  --island: #102349;
+  --island-ink: #f4faff;
+  --island-spark: #65f2ec;
+}
+:root[data-theme='dark'] {
+  --island: #243d67;
+  --island-ink: #f5fbff;
+  --island-spark: #79f6ef;
+}
+.boot {
+  color: var(--ink);
+  /* A solid canvas can paint immediately while the desktop WebView starts. */
+  background: var(--paper);
+}
+.launch {
+  /* Keep the first paint independent of the full CJK reading fonts. */
+  font-family: var(--system-ui);
+  gap: 16px;
+  font-size: 21px;
+  letter-spacing: 0.08em;
+  font-weight: 730;
+  line-height: 1.4;
+  text-align: center;
+}
+.launch b {
+  display: block;
+  font-size: 10px;
+  margin-top: 3px;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: var(--on);
+}
+.blink-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  line-height: 1;
+}
+.brand .blink-mark img {
+  border-radius: 24%;
+  box-shadow:
+    0 2px 6px #092c641f,
+    0 6px 16px -7px #0e52a348;
+}
+.launch .blink-mark img {
+  width: 56px;
+  height: 56px;
+}
+.blink-mark .ink-drops {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+}
+[data-motion='yes'] .blink-mark .ink-drops {
+  display: block;
+  animation: ink-vanish 610ms both;
+}
+[data-motion='yes'] .blink-mark .ink-drops + img {
+  animation: ink-logo 640ms var(--ease-out);
+}
+/* The static first paint already shows the launch mark. Keep it visible
+   when React takes over, even on a slow initial database read. */
+[data-motion='yes'] .launch .ink-drops {
+  width: 122px;
+  height: 122px;
+}
+[data-motion='yes'] .launch .ink-drops + img {
+  position: relative;
+  animation-name: launch-settle;
+}
+@keyframes launch-settle {
+  45% {
+    transform: scale(0.945);
+  }
+  75% {
+    transform: scale(1.047);
+  }
+}
+.ink-drops circle {
+  animation: ink-join 440ms cubic-bezier(0.44, 0, 0.23, 1) both;
+}
+.ink-drops circle:first-child {
+  --dx: -11px;
+  --dy: 8px;
+}
+.ink-drops circle:nth-child(2) {
+  --dx: 15px;
+  --dy: -8px;
+}
+.ink-drops circle:nth-child(3) {
+  --dx: 7px;
+  --dy: 13px;
+}
+.ink-drops circle:last-child {
+  animation-delay: 55ms;
+}
+@keyframes ink-join {
+  0% {
+    transform: translate(var(--dx), var(--dy)) scale(0.62);
+  }
+  38% {
+    transform: translate(calc(0.81 * var(--dx)), calc(0.81 * var(--dy))) scale(1.05);
+  }
+  100% {
+    transform: translate(0, 0) scale(1.62);
+  }
+}
+@keyframes ink-logo {
+  0%,
+  30% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-8deg);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1.07) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ink-vanish {
+  0%,
+  58% {
+    opacity: 1;
+    visibility: visible;
+  }
+  83%,
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes bookmark-dust {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.2);
+  }
+  15% {
+    opacity: 1;
+  }
+  38% {
+    opacity: 1;
+    transform: translate(calc(var(--x) * 0.62), calc(var(--y) * 0.65)) rotate(55deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) rotate(135deg) scale(0.1);
+  }
+}
+.bookmark-burst {
+  position: fixed;
+  z-index: 120;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.bookmark-burst i {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: var(--bright);
+  animation: bookmark-dust 410ms var(--ease-out) var(--delay) both;
+}
+.bookmark-burst i:nth-child(3n) {
+  background: var(--aqua);
+  border-radius: 1px;
+}
+.bookmark-burst i:nth-child(4n) {
+  inset: -3.5px;
+  clip-path: polygon(50% 0%, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+}
+.bookmark-burst[data-mode='remove'] i {
+  background: var(--muted);
+  border-radius: 1px;
+  inset: -1.5px;
+  clip-path: none;
+}
+[data-motion='yes'] .save svg {
+  transition:
+    scale 310ms var(--ease-spring),
+    rotate 260ms var(--ease-spring);
+}
+[data-motion='yes'] .save:active:not(:disabled) svg {
+  scale: 0.72;
+  rotate: -9deg;
+  transition-duration: 80ms;
+}
+[data-motion='yes'] .save:hover:not(:disabled):not(:active) svg {
+  scale: 1.1;
+}
+[data-motion='yes'] .progress {
+  transition: transform 180ms var(--ease-out);
+}
+:root[data-recolor] *,
+:root[data-recolor] *::before,
+:root[data-recolor] *::after {
+  transition: none !important;
+}
+.theme-toggle svg {
+  position: absolute;
+  transition:
+    transform 0.38s var(--ease-spring),
+    opacity 0.18s ease;
+}
+[data-theme='dark'] .theme-toggle svg:last-child,
+:root:not([data-theme='dark']) .theme-toggle svg:first-child {
+  opacity: 0;
+  transform: rotate(-75deg) scale(0.2);
+}
+/* Two opposing shutters show the new palette, with text upright throughout. */
+::view-transition-group(root) {
+  animation: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-motion='yes']::view-transition-new(root) {
+  animation: mirror-reveal 460ms cubic-bezier(0.35, 0, 0.17, 1) both;
+}
+@keyframes mirror-reveal {
+  0% {
+    clip-path: polygon(50% 0, 50% 0, 50% 50%, 50% 100%, 50% 100%, 50% 50%);
+  }
+  42% {
+    clip-path: polygon(30% 0, 70% 0, 77% 50%, 70% 100%, 30% 100%, 23% 50%);
+  }
+  100% {
+    clip-path: polygon(-2% 0, 102% 0, 108% 50%, 102% 100%, -2% 100%, -8% 50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root::view-transition-new(root) {
+    animation: none !important;
+  }
+}
+:root[data-motion='no'] .bookmark-burst {
+  display: none;
+}
+:root[data-motion='no'] *,
+:root[data-motion='no'] *::before,
+:root[data-motion='no'] *::after {
+  transition-delay: 0s !important;
+  animation-delay: 0s !important;
+}
+
+/* Fixed outer footprint. Only the island's own surface expands or contracts,
+   leaving search, window buttons and the native drag region still. */
+.titlebar .refresh.sync-island {
+  position: relative;
+  isolation: isolate;
+  height: 32px;
+  min-width: 8.4em;
+  padding-inline: 11px;
+  margin-right: 6px;
+  border-radius: 20px;
+  background: transparent;
+  opacity: 1;
+  transition: transform 160ms var(--ease-spring);
+}
+.sync-island::before,
+.sync-island::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  transition:
+    transform 380ms var(--ease-spring),
+    box-shadow 190ms,
+    opacity 170ms;
+  transform-origin: right center;
+}
+.sync-island::before {
+  background-color: var(--quiet);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transform: scale(1, 0.91);
+}
+.sync-island::after {
+  opacity: 0;
+  padding: 1.5px;
+  background: linear-gradient(
+      115deg,
+      transparent 18%,
+      #52bbff 39%,
+      var(--island-spark) 50%,
+      #52bbff 61%,
+      transparent 82%
+    )
+    150% center/270% 100%;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.sync-island:not([aria-busy='true']):hover::before {
+  background-color: var(--pale);
+  box-shadow: inset 0 0 0 1px var(--tintborder);
+  transform: none;
+}
+.titlebar .refresh[data-phase='sync'] {
+  color: var(--island-ink);
+  cursor: progress;
+}
+.sync-island[data-phase='sync']::before {
+  background-color: var(--island);
+  box-shadow: 0 4px 12px -4px #0c3a8066;
+  transform: scale(1.24, 1.04);
+}
+.sync-island .island-symbol,
+.sync-island .island-copy {
+  transition: translate 380ms var(--ease-spring);
+}
+.sync-island[data-phase='sync'] :is(.island-symbol, .island-copy) {
+  translate: -1em 0;
+}
+.island-symbol {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  flex: none;
+}
+.island-symbol svg {
+  transition: transform 320ms var(--ease-out);
+}
+.island-symbol circle {
+  transition: stroke-dashoffset 230ms var(--ease-out);
+}
+.sync-island[data-phase='sync'] .island-symbol {
+  color: var(--island-spark);
+}
+.sync-island[data-phase='done'] {
+  color: var(--green);
+}
+.sync-island[data-phase='done']::before {
+  background-color: var(--green-bg);
+  box-shadow: none;
+  transform: none;
+}
+.sync-island[data-phase='warning'] {
+  color: var(--warn);
+}
+.sync-island[data-phase='warning']::before {
+  background-color: var(--warn-bg);
+  box-shadow: none;
+  transform: none;
+}
+[data-motion='yes'] .sync-island[data-phase='idle']:hover svg {
+  transform: rotate(62deg);
+}
+[data-motion='yes'] .sync-island[data-phase='sync']::after {
+  animation: island-shine 1400ms var(--ease) 2;
+  transform: scale(1.24, 1.04);
+}
+[data-motion='yes'] .island-symbol {
+  animation: island-settle 320ms var(--ease-out);
+}
+@keyframes island-shine {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  0% {
+    background-position: 125% center;
+  }
+  100% {
+    background-position: -25% center;
+  }
+}
+@keyframes island-settle {
+  from {
+    transform: scale(0.38) rotate(-35deg);
+    opacity: 0;
+  }
+  68% {
+    transform: scale(1.18);
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (max-width: 1120px) {
+  .titlebar .refresh.sync-island {
+    padding-inline: 7px;
+    min-width: 7.75em;
+    margin-right: 3px;
+  }
+}

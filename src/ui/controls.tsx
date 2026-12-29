@@ -5,13 +5,13 @@ import {
   useRef,
   useState,
   useMemo,
-  useId,
   type ComponentProps,
   type ReactNode,
   type KeyboardEvent,
   type CSSProperties
 } from 'react'
-import { motion } from 'motion/react'
+import { MotionConfigContext } from 'motion/react'
+import { useMarker } from './effects'
 import { toast, Toaster } from 'sonner'
 import { Check, ChevronDown, Eye, EyeOff, LoaderCircle, X } from 'lucide-react'
 import { Button as Action } from './components/ui/button'
@@ -50,10 +50,20 @@ export function Button({
       type={type}
       variant={danger && variant === 'default' ? 'destructive' : variant}
       size={size === 'small' ? 'xs' : 'sm'}
-      disabled={disabled || loading}
+      disabled={disabled || (loading && type === 'submit')}
+      aria-disabled={loading || props['aria-disabled']}
       aria-busy={loading || props['aria-busy']}
+      onClick={
+        loading
+          ? (event) => {
+              // Keep keyboard focus on an in-progress action, without re-submitting.
+              event.preventDefault()
+              event.stopPropagation()
+            }
+          : props.onClick
+      }
       className={cn(
-        'sw-button text-[.8125rem] font-medium transition-[color,background-color,border-color,box-shadow,scale] shadow-none',
+        'sw-button text-[.8125rem] font-medium shadow-none',
         !children && 'aspect-square px-0! ',
         danger && variant !== 'default' && 'text-destructive hover:text-destructive',
         className
@@ -162,13 +172,14 @@ export function PasswordInput(props: FieldProps) {
       <Input
         {...props}
         type={visible ? 'text' : 'password'}
-        className="pr-10"
-        aria-label="凭据"
+        className={cn('pr-10', props.className)}
+        aria-label={props['aria-label'] || '凭据'}
         spellCheck={false}
       />
       <button
         type="button"
         className="input-eye"
+        disabled={props.disabled}
         onClick={() => set((v) => !v)}
         aria-label={visible ? '隐藏凭据' : '显示凭据'}
       >
@@ -191,7 +202,7 @@ export function Segmented<T extends string>({
   size?: 'small'
   'aria-label'?: string
 }) {
-  const uid = useId()
+  const marker = useMarker(value, useContext(MotionConfigContext).reducedMotion !== 'always')
   return (
     <Tabs className="segment" value={value} onValueChange={(v) => onChange(v as T)}>
       <TabsList
@@ -210,13 +221,7 @@ export function Segmented<T extends string>({
                 size && 'text-xs px-2'
               )}
             >
-              {value === item.value && (
-                <motion.span
-                  layoutId={'segment' + uid}
-                  transition={{ type: 'spring', damping: 32, stiffness: 460 }}
-                  className="absolute inset-0 -z-10 rounded-[5px] bg-background shadow-xs"
-                />
-              )}
+              {value === item.value && <span ref={marker.ref} aria-hidden className="segment-thumb" />}
               {item.icon}
               {item.label}
             </TabsTrigger>
@@ -307,7 +312,13 @@ export function Select<T extends string | number>(props: PickProps<T> | MultiPro
         }}
         disabled={disabled}
       >
-        <SelectTrigger aria-label={label} size={size ? 'sm' : 'default'} className={slot} style={style}>
+        <SelectTrigger
+          aria-label={label}
+          aria-busy={loading}
+          size={size ? 'sm' : 'default'}
+          className={slot}
+          style={style}
+        >
           {prefix}
           <SelectValue placeholder={placeholder}>{chosen[0]?.label}</SelectValue>
         </SelectTrigger>
@@ -342,6 +353,7 @@ export function Select<T extends string | number>(props: PickProps<T> | MultiPro
           role="combobox"
           variant="outline"
           aria-expanded={open}
+          aria-busy={loading}
           aria-label={label}
           style={style}
           disabled={disabled}
@@ -426,6 +438,19 @@ type SheetProps = {
   keyboard?: boolean
   okButtonProps?: { disabled?: boolean; danger?: boolean }
 }
+// Controlled dialogs have no DialogTrigger. A second dialog may already be
+// open by the time the first one's exit animation finishes.
+export function restoreFocus(event: Event, target: HTMLElement | null) {
+  event.preventDefault()
+  if (!target?.isConnected || target.closest('[inert]') || target.matches(':disabled')) return
+  if (
+    document.activeElement !== document.body &&
+    !(event.currentTarget as HTMLElement).contains(document.activeElement)
+  )
+    return
+  target.focus({ preventScroll: true })
+}
+
 export function Modal({
   open,
   title,
@@ -443,6 +468,7 @@ export function Modal({
   okButtonProps
 }: SheetProps) {
   const cancel = useRef(onCancel)
+  const returnFocus = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     cancel.current = onCancel
   }, [onCancel])
@@ -459,13 +485,19 @@ export function Modal({
         style={{ width: 'min(' + width + 'px, calc(100vw - 48px))' }}
         showCloseButton={keyboard && !confirmLoading}
         onOpenAutoFocus={(e) => {
+          // These controlled dialogs don't have a Radix DialogTrigger.
+          returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
           const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
-            '[data-safe-focus=true],[autofocus],input:not([disabled]):not([type="hidden"])'
+            ':is([data-safe-focus=true], [autofocus], input:not([type="hidden"])):not(:disabled)'
           )
           if (first) {
             e.preventDefault()
             first.focus()
           }
+        }}
+        onCloseAutoFocus={(e) => {
+          restoreFocus(e, returnFocus.current)
+          returnFocus.current = null
         }}
         onEscapeKeyDown={(e) => {
           if (!keyboard || confirmLoading) e.preventDefault()
@@ -551,8 +583,10 @@ export function Controls({ children, dark }: { children: ReactNode; dark: boolea
         )}
         <Toaster
           theme={dark ? 'dark' : 'light'}
-          position="top-center"
-          offset={14}
+          position="bottom-center"
+          containerAriaLabel="操作提示"
+          offset={20}
+          gap={10}
           visibleToasts={2}
           toastOptions={{ className: 'sw-toast' }}
         />

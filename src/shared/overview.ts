@@ -165,9 +165,13 @@ export function recommend(
   while (pool.length && result.length < limit) {
     const slot = order[result.length % order.length]
     let best = 0
+    let bestValue = value(pool[0], slot)
     for (let j = 1; j < pool.length; j++) {
-      const diff = value(pool[j], slot) - value(pool[best], slot)
-      if (diff > 0 || (diff === 0 && pool[j].s.published > pool[best].s.published)) best = j
+      const score = value(pool[j], slot)
+      if (score > bestValue || (score === bestValue && pool[j].s.published > pool[best].s.published)) {
+        best = j
+        bestValue = score
+      }
     }
     const { s, key } = pool.splice(best, 1)[0]
     result.push(s)

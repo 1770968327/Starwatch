@@ -16,6 +16,8 @@ import { codexFailure, type CodexRunner } from './codex'
 import { UsageDenied } from './usage'
 
 const fields = {
+  score: { type: 'integer', minimum: 0, maximum: 10 },
+  reason: { type: 'string' },
   index: { type: 'integer' },
   section: { type: 'string', enum: sections },
   title: { type: 'string' },
@@ -39,7 +41,7 @@ const schema = {
     }
   }
 }
-function prompt(rows: Cluster[], now: number) {
+function prompt(rows: Cluster[], now: number, focus: Preferences['scoreFocus']) {
   const sources = rows.map((s, i) => ({
     index: i + 1,
     priority: briefPriority(s),
@@ -66,6 +68,12 @@ function prompt(rows: Cluster[], now: number) {
     '最高优先级为 Tibo 本人发布的额度重置预告，以及 DeepSeek、Gemini、Claude、GPT、Codex 发布新模型。先核对 priority=true 的原文，符合的事件排在所有普通消息和本人回复之前，同级按时间从新到旧，不受来源比例限制。保留重置预告的原始时间和时区。普通功能更新、接入其他平台、传闻及提问不算发布。',
     'section 选最贴切栏目。title 用一句 12 至 30 字的中文写出变化。body 用自然简体中文概括这条原文具体说了什么。先写结论，再解释关键证据、适用人群和限制，原文明确给出操作方法时可以写出。重要消息可用 90 至 200 字，短消息简明回答，保留数字、单位与专有名词。禁止逐句照译、空话及延伸推断。英文原文由程序附上。mark 从 body 复制一段值得高亮的原样短语，最多 20 字。',
     '回复要区分原帖与答复，只将答复归于发言人。selfReplies 和本人的上文来自同一个讨论，合在同一条里交代原公告和重要补充，简单复述和使用案例略过。未经证实、测试线索、预测、传言或来源不明用 tentative=true，标题和正文注明不确定性。只给 JSON。',
+    '每条候选卡打整数重要性分 score（0 到 10），用 reason 写一句不超过 35 字的中文评分理由，指出原文中的依据。9–10 分为确认的重大模型发布、额度或价格变化，7–8 分为可用的新功能和有实证的进展，4–6 分为一般更新，低于 4 分的噪声不选。未证实消息不高于 6 分。' +
+      (focus === 'tools'
+        ? '同等证据下，优先给编程工具、Agent、开源项目、SEO 和 GEO 实用更新加分。'
+        : focus === 'research'
+          ? '同等证据下，优先给可复现的研究、评测与开源模型加分。'
+          : '均衡考虑不同领域的受众、影响范围与时效。'),
     JSON.stringify(sources)
   ].join('\n')
 }
@@ -101,6 +109,12 @@ export function decodeDaily(raw: unknown, rows: Cluster[], official: Set<string>
         : ''
     result.push({
       id: story.id,
+      ...(Number.isInteger(c.score) && c.score >= 0 && c.score <= 10
+        ? {
+            aiScore: c.tentative || uncertainStory(story) ? Math.min(6, c.score) : c.score,
+            scoreReason: valid(c.reason, 55) ? c.reason.trim() : undefined
+          }
+        : {}),
       section: c.section,
       title: c.title.trim(),
       body: c.body.trim(),
@@ -113,6 +127,8 @@ export function decodeDaily(raw: unknown, rows: Cluster[], official: Set<string>
     })
   }
   const byId = new Map(rows.map((s) => [s.id, s]))
+  // Preserve hard priority and source quotas in balance. Older saved editions have no scores.
+  result.sort((a, b) => (b.aiScore ?? -1) - (a.aiScore ?? -1))
   return balance(
     result,
     (c) => byId.get(c.id)!,
@@ -188,7 +204,13 @@ export class DailyEditor {
         )
         if (automatic && codexPaused(check))
           throw new UsageDenied('Codex 自动请求已暂停，请先在设置中测试连接。')
-        const output = await this.cli!.editDaily!(p.codexModel, prompt(rows, now), schema, signal, automatic)
+        const output = await this.cli!.editDaily!(
+          p.codexModel,
+          prompt(rows, now, p.scoreFocus),
+          schema,
+          signal,
+          automatic
+        )
         if (this.stopped) return
         const cfg = this.store.prefs()
         if (cfg.aiProvider !== 'codex' || cfg.codexModel !== p.codexModel || (automatic && !cfg.codexDaily))

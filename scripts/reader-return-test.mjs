@@ -29,6 +29,27 @@ const sample = (index) => {
   return [post, { ...story, source: news.id, topic: '大模型' }]
 }
 db.ingest(Array.from({ length: 12 }, (_, i) => sample(i)).flat())
+// Keep events independent of title clustering so the filtered list always
+// spans at least eight additional pages, even on an empty offline installation.
+const template = sample(13)[1]
+const add = db.db.prepare(
+  'INSERT INTO items(id,source,event,published,firstSeen,payload,readAt,savedAt,openedAt,language) VALUES(?,?,?,?,?,?,0,0,0,NULL)'
+)
+db.transaction(() => {
+  for (let i = 0; i < 270; i++) {
+    const id = 'deep-' + i
+    const published = template.published - 60000 * (1 + i)
+    const story = {
+      ...template,
+      id,
+      published,
+      event: id,
+      title: '开源模型测试进展 ' + i,
+      url: 'https://example.test/news/' + i
+    }
+    add.run(id, story.source, id, published, published, JSON.stringify(story))
+  }
+})
 db.close()
 
 const { page, stop } = await session()
@@ -108,6 +129,41 @@ try {
   await page.locator('.news-list .story[data-source=aibase]').first().waitFor()
   await page.waitForTimeout(420)
   await checkList('news')
+  const first = await rows.first().elementHandle()
+  for (let i = 0; i < 8; i++) {
+    await page.locator('.news-list + .more').click()
+    await rows.nth(51 + i * 30).waitFor()
+  }
+  assert.equal(await rows.count(), 262)
+  assert.equal(await first.evaluate((el) => el === document.querySelector('.news-list .story-body')), true)
+  const deep = rows.nth(221)
+  const id = (row) => row.evaluate((el) => el.closest('.story').dataset.story)
+  const current = await id(deep)
+  const next = await id(rows.nth(222))
+  await deep.evaluate((el) => {
+    el.scrollIntoView({ block: 'center' })
+    el.focus({ preventScroll: true })
+  })
+  const top = await listPosition()
+  assert.ok(top > 5000)
+  await page.keyboard.press('Enter')
+  await page.locator('.reader[data-story="' + current + '"]').waitFor()
+  await page.keyboard.press('j')
+  await page.locator('.reader[data-story="' + next + '"]').waitFor()
+  await page.keyboard.press('k')
+  await page.locator('.reader[data-story="' + current + '"]').waitFor()
+  await back(true)
+  assert.equal(await deep.evaluate((el) => document.activeElement === el), true)
+  assert.equal(await listPosition(), top)
+  await page.locator('.nav-item[aria-label="今日速览"]').click()
+  await page.locator('.view-home').waitFor()
+  await page.keyboard.press('Alt+ArrowLeft')
+  await deep.waitFor()
+  await page.waitForTimeout(320)
+  assert.equal(await rows.count(), 262)
+  assert.equal(await id(deep), current)
+  assert.equal(await listPosition(), top)
+  console.log('PASS 262 filtered rows, same first node, reader queue, keyboard and history position')
 } finally {
   await stop()
 }

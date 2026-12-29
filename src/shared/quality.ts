@@ -149,8 +149,10 @@ function analyze(s: Story) {
 const cache = new WeakMap<Story, ReturnType<typeof analyze>>()
 export function filterReason(s: Story, p: Preferences): string {
   if (personalized(s) || isProject(s)) return ''
-  const names = [s.publisher, s.sourceName].filter(Boolean).map((n) => standard(n!))
-  if (p.mutedPublishers?.some((name) => names.includes(standard(name)))) return '已屏蔽发布方'
+  if (p.mutedPublishers?.length) {
+    const names = [s.publisher, s.sourceName].filter(Boolean).map((n) => standard(n!))
+    if (p.mutedPublishers.some((name) => names.includes(standard(name)))) return '已屏蔽发布方'
+  }
   if (p.newsFilter === 'all') return ''
   let signals = cache.get(s)
   if (!signals) {
@@ -182,7 +184,16 @@ export function canAlert(s: Story, p: Preferences) {
   return true
 }
 
+const bonuses = new WeakMap<Story, Pick<Story, 'title' | 'source'> & { bonus: number }>()
 export function relevanceBonus(s: Story) {
+  const { title, source } = s
+  const last = bonuses.get(s)
+  if (last && last.title === title && last.source === source) return last.bonus
+  const bonus = headlineBonus(s)
+  bonuses.set(s, { title, source, bonus })
+  return bonus
+}
+function headlineBonus(s: Story) {
   if (isDigest(s)) return -19
   if (personalized(s)) return 8
   if (s.source.startsWith('gh-')) return -8

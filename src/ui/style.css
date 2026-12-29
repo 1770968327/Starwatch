@@ -10,6 +10,7 @@
 @import './pages.css';
 @import './typography.css';
 @import './daily.css';
+@import './effects.css';
 ::selection {
   color: var(--ink);
   background: var(--tint);
@@ -252,7 +253,33 @@
   justify-content: center;
   color: var(--accent);
   background: var(--pale);
+  box-shadow:
+    inset 0 0 0 1px var(--tintborder),
+    var(--shadow-sm);
+  position: relative;
   margin-bottom: 6px;
+}
+.empty-symbol::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: 3px;
+  width: 11px;
+  height: 11px;
+  background: var(--aqua);
+  clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
+}
+:root[data-motion='yes'] .empty-symbol::after {
+  animation: blink-spark 460ms var(--ease-out);
+}
+@keyframes blink-spark {
+  from {
+    transform: scale(0.25) rotate(-50deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.2) rotate(8deg);
+  }
 }
 .empty h3 {
   font-size: 1.0625rem;
@@ -277,4 +304,47 @@
 }
 .sync-hint svg:last-child {
   margin-left: auto;
+  transition: transform var(--speed) var(--ease);
+}
+:root[data-motion='yes'] .sync-hint:is(:hover, :focus-visible) svg:last-child {
+  transform: translateX(3px);
+}
+.share-sheet .share-preview {
+  font-size: 0.9375rem;
+  font-weight: 620;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.share-sheet .radio-stack label {
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 0.875rem;
+  color: var(--primary);
+  transition:
+    background-color var(--speed),
+    border-color var(--speed);
+}
+.share-sheet .radio-stack label:hover {
+  background: var(--quiet);
+}
+.share-sheet .radio-stack label:has([aria-checked='true']) {
+  background: var(--pale);
+  color: var(--on);
+  border-color: var(--tintborder);
+}
+.share-connect {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  color: var(--on);
+  background: var(--wash);
+}
+.share-connect .modal-intro {
+  margin: 0;
+  line-height: 1.7;
+  color: var(--primary);
 }

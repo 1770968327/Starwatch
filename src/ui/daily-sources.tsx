@@ -6,7 +6,7 @@ import { xIndex } from '../shared/official'
 import { two, type Card } from '../shared/daily'
 import { Button } from './components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from './components/ui/popover'
-import { ease, SourceIcon, useDesk, useReducedMotion } from './common'
+import { ease, SourceIcon, useDesk } from './common'
 
 const groupIcons = [AtSign, Globe2, Newspaper, MessagesSquare]
 const leave = [0.4, 0, 0.85, 0.45] as const
@@ -88,9 +88,7 @@ export function Breakdown({ cards, jump }: { cards: Card[]; jump: Jump }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const id = useId()
-  const { prefs } = useDesk()
-  const reduce = useReducedMotion()
-  const animated = prefs.motion && !reduce
+  const { animated } = useDesk()
   const enter = 0.26
   const exit = 0.17
   const sources = new Set(cards.map((c) => c.story.source))
@@ -127,6 +125,10 @@ export function Breakdown({ cards, jump }: { cards: Card[]; jump: Jump }) {
           </strong>
           <small>目标 {g.percent}%</small>
         </header>
+        <div className="mix-meter" aria-hidden>
+          <div style={{ width: tenths[i] / 10 + '%' }} />
+          <i style={{ left: g.percent + '%' }} />
+        </div>
         {g.count ? (
           <div className="mix-buttons">
             {g.entries.map((entries) => (
@@ -196,10 +198,10 @@ export function Breakdown({ cards, jump }: { cards: Card[]; jump: Jump }) {
                 <div className="min-h-0 overflow-hidden">
                   <motion.div
                     className="mix-list"
-                    initial={{ opacity: 0, y: -7 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    initial={{ opacity: 0, y: -6, rotateX: -9, transformPerspective: 1100 }}
+                    animate={{ opacity: 1, y: 0, rotateX: 0, transformPerspective: 1100 }}
                     transition={{ duration: enter * 0.84, ease }}
-                    exit={{ opacity: 0, y: -5, transition: { duration: exit, ease: leave } }}
+                    exit={{ opacity: 0, y: -4, rotateX: -6, transition: { duration: exit, ease: leave } }}
                   >
                     {content}
                   </motion.div>

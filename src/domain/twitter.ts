@@ -2,7 +2,7 @@ import { replyEntry } from './replies'
 import { load } from 'cheerio/slim'
 import { DAY, isChinese, teaser, type Source, type Story } from '../shared/model'
 import { classify, clean, hash, eventKey } from './parse'
-import { officialX, isCompanyX, isExpertX, xIndex, xDefaults } from '../shared/official'
+import { officialX, priorityX, isCompanyX, isExpertX, xIndex, xDefaults } from '../shared/official'
 import type { request } from '../rules/http'
 
 export function accountOf(input: string) {
@@ -165,16 +165,16 @@ function originalPost(
 // candidate IDs, never article text, authors, images, or URLs to fetch.
 const indexHost = 'shitter.privacy2026.st'
 const maxAge = 45 * DAY
-const indexTtl = 40 * 60000
+export const indexTtl = (s: Source) => (s.xPartial ? 5 : priorityX(s) ? 10 : 30) * 60000
 
 // A pooled connection may expire between refreshes. Retry one interrupted
-// read, but never retry HTTP errors, redirects, certificate or access errors.
+// read or transient gateway errors, never redirects, denials or rate limits.
 async function readPublic(fetch: typeof request, url: string, timeout: number, cap?: number) {
   const opts = { timeout, cap, redirects: 0 }
   try {
     return await fetch(url, opts)
   } catch (e) {
-    if (!(e instanceof Error) || !/^(?:请求超时|数据接收中断)$/.test(e.message)) throw e
+    if (!(e instanceof Error) || !/^(?:请求超时$|数据接收中断$|HTTP 50[234]\b)/.test(e.message)) throw e
     return fetch(url, { ...opts, timeout: Math.min(timeout, 8500), headers: { Connection: 'close' } })
   }
 }
@@ -207,7 +207,7 @@ function indexedIds(xml: string, account: string, now: number) {
       continue
     ids.set(m[3], time)
   }
-  return [...ids].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  return [...ids].sort((a, b) => b[1] - a[1]).slice(0, 10)
 }
 
 function embeddedPost(json: string, source: Source, account: string, id: string, published: number) {
@@ -257,7 +257,12 @@ export class PublicXIndex {
       (source.xPreset !== true && !xDefaults.some((s) => s.id === source.id))
     )
       throw Error('X 主页需要 JavaScript，手动关注的账号不会发送到公开索引')
-    if (source.xIndexAt && !source.error && now >= source.xIndexAt && now - source.xIndexAt < indexTtl)
+    if (
+      source.xIndexAt &&
+      !source.error &&
+      now >= source.xIndexAt &&
+      now - source.xIndexAt < indexTtl(source)
+    )
       return { items: [], cached: true }
     try {
       if (this.limited) throw Error('公开索引或 X 预览已限流，暂停本轮补查')
@@ -267,7 +272,7 @@ export class PublicXIndex {
         11000,
         1200000
       )
-      const ids = indexedIds(feed.data.toString('utf8'), account, now)
+      const ids = indexedIds(feed.data.toString('utf8'), account, now).slice(0, priorityX(source) ? 10 : 5)
       if (!ids.length) throw Error('公开索引没有近 45 天可核对的原帖')
       const items: Story[] = []
       for (const [id, published] of ids) {
@@ -308,7 +313,24 @@ export async function readTimeline(
   index?: PublicXIndex
 ): Promise<Timeline> {
   const account = profile(source.url)
-  const result = await readPublic(fetch, 'https://x.com/' + (xIndex.get(source.id)?.handle || account), 11000)
+  const url = 'https://x.com/' + (xIndex.get(source.id)?.handle || account)
+  let result
+  try {
+    // For profiles with a verified fallback, spend the second attempt on the index.
+    result =
+      index && source.xIndexAt
+        ? await fetch(url, { timeout: 5500, redirects: 0 })
+        : await readPublic(fetch, url, 8500)
+  } catch (error) {
+    if (
+      index &&
+      error instanceof Error &&
+      /^(请求超时|数据接收中断|网络连接失败|HTTP 50[234]\b)/.test(error.message) &&
+      (source.xPreset || xDefaults.some((s) => s.id === source.id))
+    )
+      return index.read(source, fetch, now)
+    throw error
+  }
   const html = result.data.toString('utf8')
   if (!/<article\b/i.test(html) && /<title>\s*X\s*<\/title>/i.test(html) && /<script\b/i.test(html)) {
     if (index) return index.read(source, fetch, now)

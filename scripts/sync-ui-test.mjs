@@ -78,6 +78,7 @@ try {
   // At 0/74 the bar is present but has zero width.
   await bar.waitFor({ state: 'attached' })
   assert(await button.isDisabled())
+  assert(await button.evaluate((element) => element === document.activeElement))
   const title = page.locator('.titlebar')
   for (const detail of [1, 2]) await title.dispatchEvent('mousedown', { button: 0, detail })
   assert.deepEqual(await page.evaluate(() => window.qa.gestures), ['drag', 'max'])

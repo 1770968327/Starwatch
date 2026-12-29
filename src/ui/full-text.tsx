@@ -49,9 +49,16 @@ export function useFullText(id: string | undefined, article: Article | undefined
     const y = bar?.getBoundingClientRect().bottom || 0
     const prose = document.querySelector('.article-prose')
     if (prose && prose.getBoundingClientRect().top < y) {
-      const blocks = Array.from(prose.children)
-      const index = blocks.findIndex((x) => x.getBoundingClientRect().bottom > y)
-      if (index >= 0) readingAnchor.current = { block: index, top: blocks[index].getBoundingClientRect().top }
+      const blocks = prose.children
+      let left = 0,
+        right = blocks.length
+      while (left < right) {
+        const mid = (left + right) >>> 1
+        if (blocks[mid].getBoundingClientRect().bottom > y) right = mid
+        else left = mid + 1
+      }
+      if (left < blocks.length)
+        readingAnchor.current = { block: left, top: blocks[left].getBoundingClientRect().top }
     }
     setMode(next)
   }
@@ -139,8 +146,8 @@ export function useFullText(id: string | undefined, article: Article | undefined
   const bar =
     hasBar && value ? (
       <div className="full-controls">
-        <div className="full-bar">
-          <div role="group" aria-label="正文语言" className="full-modes">
+        <div className="full-bar" data-state={running ? 'running' : complete ? 'complete' : 'paused'}>
+          <div role="group" aria-label="正文语言" className="full-modes" data-mode={mode}>
             {(['zh', 'both', 'original'] as const).map((k) => (
               <button
                 key={k}
@@ -210,7 +217,11 @@ export function useFullText(id: string | undefined, article: Article | undefined
             />
           )}
         </div>
-        {problem && <p className="reader-note">{problem}</p>}
+        {problem && (
+          <p className="reader-note" role="status">
+            {problem}
+          </p>
+        )}
         {value.issue && <p className="translation-caution">{value.issue}</p>}
         {!!value.assisted && (
           <p className="translation-caution">

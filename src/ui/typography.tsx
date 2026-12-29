@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, useRef, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef, type CSSProperties } from 'react'
 import { Minus, Plus, RotateCcw, Type, FolderSearch, LoaderCircle } from 'lucide-react'
 import { productSubtitle } from '../../package.json'
 import { fontDefaults, fontSizes, validFamily, type Typography, type SizeKey } from '../shared/typography'
@@ -64,9 +64,17 @@ const presets: Lists = {
   latinFont: ['Segoe UI', 'Arial', 'Verdana', 'Tahoma', 'Calibri', 'Georgia', 'Times New Roman', 'Consolas']
 }
 
-// Checking glyph metrics against two different fallback faces excludes missing fonts
-// and symbol-only families without opening font files or sending their names anywhere.
-function candidates(names: string[]): Lists {
+// Give the first frame and any queued input priority over synchronous Windows
+// font lookups. A fixed number of names can take very different times to probe.
+function fontTurn() {
+  return new Promise<void>((resolve) => {
+    if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 80 })
+    else window.setTimeout(resolve, 0)
+  })
+}
+// Compare two fallback faces to exclude missing and symbol-only fonts.
+async function candidates(names: string[], signal?: AbortSignal): Promise<Lists> {
+  await fontTurn()
   const ctx = document.createElement('canvas').getContext('2d')
   const result: Lists = { chineseFont: [], latinFont: [] }
   if (!ctx) return result
@@ -81,7 +89,13 @@ function candidates(names: string[]): Lists {
       m.actualBoundingBoxDescent
     ].join('/')
   }
+  let start = performance.now()
   for (const name of new Set(names)) {
+    if (performance.now() - start >= 4) {
+      await fontTurn()
+      start = performance.now()
+    }
+    if (signal?.aborted) break
     if (
       !validFamily(name) ||
       /^(?:Webdings|Wingdings|Symbol|Marlett|Segoe (?:MDL2|Fluent|UI (?:Symbol|Emoji)))/i.test(name)
@@ -100,6 +114,15 @@ function candidates(names: string[]): Lists {
   return result
 }
 let localFonts: Lists | undefined
+let commonFonts: Lists | undefined
+function installedChoices(installed: { family: string }[]) {
+  const aliases = new Map(Object.entries(labels).map(([name, label]) => [label, name]))
+  return candidates([
+    ...presets.chineseFont,
+    ...presets.latinFont,
+    ...installed.map(({ family }) => aliases.get(family) ?? family)
+  ])
+}
 function choices(key: keyof Lists, selected: string, extra: Lists) {
   return [...new Set([fontDefaults[key], 'system', ...extra[key], selected])].map((value) => ({
     value,
@@ -121,7 +144,6 @@ function SizeField({
   const { label, min, max } = fontSizes[field]
   const step = (d: number) => {
     const v = Math.max(min, Math.min(max, value + d))
-    preview(v)
     commit(v)
   }
   return (
@@ -132,6 +154,7 @@ function SizeField({
       </button>
       <Slider
         aria-label={label}
+        aria-valuetext={value + ' 像素'}
         min={min}
         max={max}
         step={1}
@@ -152,13 +175,24 @@ function SizeField({
 function useFontChanges() {
   const { prefs, update } = useDesk()
   const [draft, setDraft] = useState<Partial<Typography>>({})
-  const revision = useRef(0)
-  const preview = (values: Partial<Typography>) => setDraft((d) => ({ ...d, ...values }))
+  const latest = useRef<Partial<Record<keyof Typography, symbol>>>({})
+  const preview = (values: Partial<Typography>) => {
+    const change = Symbol()
+    for (const key of Object.keys(values) as (keyof Typography)[]) latest.current[key] = change
+    setDraft((d) => ({ ...d, ...values }))
+    return change
+  }
   const save = async (values: Partial<Typography>) => {
-    const id = ++revision.current
-    preview(values)
-    const ok = await update(values)
-    if (!ok && id === revision.current) setDraft({})
+    const change = preview(values)
+    if (await update(values)) return
+    // Another field may have saved successfully, or the same slider moved again.
+    const failed = (Object.keys(values) as (keyof Typography)[]).filter((k) => latest.current[k] === change)
+    if (failed.length)
+      setDraft((current) => {
+        const next = { ...current }
+        for (const key of failed) delete next[key]
+        return next
+      })
   }
   useLayoutEffect(() => {
     setDraft((current) => {
@@ -189,20 +223,24 @@ export function TypographySettings() {
   const { notify } = useDesk()
   const { current: p, save, field } = useFontChanges()
   const [more, setMore] = useState(localFonts)
-  const [common, setCommon] = useState(presets)
+  const [common, setCommon] = useState(commonFonts ?? presets)
   const [busy, setBusy] = useState(false)
-  useLayoutEffect(() => {
-    let live = true
+  useEffect(() => {
+    if (commonFonts || more) return
+    const controller = new AbortController()
+    const { signal } = controller
     void document.fonts
       .load('400 14px "LXGW 975 Yuan SC"', '速览阅读')
       .catch(() => {})
-      .then(() => {
-        if (live) setCommon(candidates([...presets.chineseFont, ...presets.latinFont]))
+      .then(async () => {
+        if (signal.aborted) return
+        const available = await candidates([...presets.chineseFont, ...presets.latinFont], signal)
+        if (signal.aborted) return
+        commonFonts = available
+        setCommon(available)
       })
-    return () => {
-      live = false
-    }
-  }, [])
+    return () => controller.abort()
+  }, [more])
   const load = async () => {
     if (busy) return
     setBusy(true)
@@ -212,11 +250,7 @@ export function TypographySettings() {
       if (!query) throw Error()
       const installed = await query.call(window)
       if (!installed.length) throw Error()
-      localFonts = candidates([
-        ...presets.chineseFont,
-        ...presets.latinFont,
-        ...installed.map(({ family }) => Object.keys(labels).find((key) => labels[key] === family) ?? family)
-      ])
+      localFonts = await installedChoices(installed)
       setMore(localFonts)
       notify('已加载本机字体，可在下拉框里搜索', 'success')
     } catch {
@@ -263,7 +297,9 @@ export function TypographySettings() {
   return (
     <section className="option-group fonts-group" aria-label="字体与字号">
       <div className="fonts-heading">
-        <h2>字体与字号</h2>
+        <h2 data-setting-anchor tabIndex={-1}>
+          字体与字号
+        </h2>
         <Button
           size="small"
           variant="ghost"
@@ -295,16 +331,19 @@ export function TypographySettings() {
           </div>
         </div>
         <div className="type-preview" style={style}>
-          <div className="preview-caption">实时预览</div>
+          <div className="preview-caption">
+            <Type size={14} aria-hidden />
+            实时预览
+          </div>
           <div className="preview-copy">
             <div className="preview-interface">
               今日速览 <span>·</span> {productSubtitle}
             </div>
-            <h3>用 Codex 构建你的第一个 AI 应用</h3>
+            <h3>用 Codex 开发首个 AI 应用</h3>
             <p>
-              从一个想法开始，探索设计与代码的更多可能。
+              用一句话描述你想做的工具。
               <br />
-              Start small, build something useful.
+              Start with a short prompt.
             </p>
           </div>
         </div>

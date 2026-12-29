@@ -1,6 +1,6 @@
 {
   "productName": "速览",
-  "version": "3.3.6",
+  "version": "4.1.0",
   "identifier": "cn.tidenews.reader",
   "build": {
     "frontendDist": "../out/native-ui"

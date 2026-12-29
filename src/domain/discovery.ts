@@ -1,4 +1,5 @@
 import { matchesProject } from '../shared/discovery'
+import { load } from 'cheerio/slim'
 import {
   categories,
   projectTypes,
@@ -130,13 +131,29 @@ function combine(p: Project, extra: Project): Project {
   }
 }
 type Result = NonNullable<ProjectBook['search']>
-type Page = { at: number; result: Result }
+type Page = { at: number; result: Result; partial?: boolean }
+
+function searchFailure(error: unknown) {
+  const message = String(error)
+  if (message.includes('限流'))
+    return 'GitHub 暂时限制了搜索请求，已保留本地项目。请至少等一分钟再试，持续受限时请多等几分钟。'
+  let reason = 'GitHub 搜索暂时不可用'
+  if (message.includes('搜索未完成')) reason = 'GitHub 搜索未完成，请缩小范围后重试'
+  else if (/请求超时|网络连接失败|数据接收中断|离线/.test(message))
+    reason = '连接 GitHub 超时或中断，请检查网络后重试'
+  else if (/\bHTTP 422\b/.test(message)) reason = 'GitHub 未接受搜索条件，请调整关键词或筛选项'
+  else if (error instanceof SyntaxError || /数据格式异常|响应内容过大/.test(message))
+    reason = 'GitHub 返回的数据无法读取'
+  return reason + '，已保留本地项目。'
+}
 
 export class ProjectDiscovery {
   private requests: number[] = []
   private blockedUntil = 0
   private pages = new Map<string, Page>()
   private pending = new Map<string, Promise<ProjectBook>>()
+  private chart?: Page
+  private chartWork?: Promise<ProjectBook>
   constructor(
     private db: Pick<NewsStore, 'get' | 'set'>,
     private fetch: (url: string) => Promise<string>
@@ -158,6 +175,74 @@ export class ProjectDiscovery {
     }
   }
 
+  trending(current: () => ProjectBook, at = Date.now()): Promise<ProjectBook> {
+    if (this.chart && at - this.chart.at < 30 * minute)
+      return Promise.resolve({
+        ...current(),
+        search: { ...this.chart.result, added: 0 },
+        notice: '使用 30 分钟内的榜单'
+      })
+    if (this.chartWork) return this.chartWork
+    this.chartWork = this.readTrending(current, at).finally(() => {
+      this.chartWork = undefined
+    })
+    return this.chartWork
+  }
+  private async readTrending(current: () => ProjectBook, at: number) {
+    const $ = load(await this.fetch('https://github.com/trending?since=daily'))
+    const names = new Set<string>()
+    $('article h2 a[href]').each((_, a) => {
+      const repo = ($(a).attr('href') || '').replace(/^\//, '')
+      if (validRepo(repo) && names.size < 30) names.add(keyOf(repo))
+    })
+    if (!names.size) throw Error('GitHub 今日趋势暂不可读，已保留本机项目。')
+    const groups: string[][] = []
+    for (const name of names) {
+      if (
+        !groups.length ||
+        groups.at(-1)!.length >= 10 ||
+        groups.at(-1)!.join(' ').length + name.length > 228
+      )
+        groups.push([])
+      groups.at(-1)!.push('repo:' + name)
+    }
+    const incoming = new Map<string, Project>()
+    let failed = false
+    for (const terms of groups) {
+      try {
+        const url =
+          'https://api.github.com/search/repositories?per_page=30&q=' + encodeURIComponent(terms.join(' '))
+        const { items } = JSON.parse(await this.request(url, at))
+        if (!Array.isArray(items)) throw Error('仓库数据不可读')
+        for (const m of items.slice(0, 30)) {
+          if (!validRepo(m?.full_name) || !names.has(keyOf(m.full_name))) continue
+          const p = candidate(m, at)
+          if (p) incoming.set(keyOf(p.repo), p)
+        }
+      } catch {
+        failed = true
+        break
+      }
+    }
+    const before = current()
+    const known = new Map([...before.projects, ...(before.discovery || [])].map((p) => [keyOf(p.repo), p]))
+    const repos = [...names]
+      .map((k) => (known.get(k) || incoming.get(k))?.repo)
+      .filter((r): r is string => !!r)
+    if (!repos.length) throw Error('今日趋势仓库未能核对，请稍后再试。')
+    const fresh = [...incoming].filter(([k]) => !known.has(k)).map(([, p]) => p)
+    if (fresh.length) this.db.set(storage, [...fresh, ...this.stored()].slice(0, keep))
+    const result = {
+      added: fresh.length,
+      received: repos.length,
+      total: names.size,
+      page: 1,
+      hasMore: false,
+      repos
+    }
+    if (!failed) this.chart = { at, result }
+    return { ...current(), search: result, notice: failed ? '部分仓库不可用，仅显示已核对项目。' : '' }
+  }
   private stored() {
     const rows = this.db.get<Project[]>(storage, [])
     return Array.isArray(rows)
@@ -210,7 +295,7 @@ export class ProjectDiscovery {
     if (
       previous &&
       ((more && !previous.result.hasMore) ||
-        (!more && previous.result.page === 1 && at - previous.at < 5 * minute))
+        (!more && !previous.partial && previous.result.page === 1 && at - previous.at < 5 * minute))
     ) {
       return Promise.resolve({
         ...current(),
@@ -227,11 +312,14 @@ export class ProjectDiscovery {
         if (
           !Array.isArray(items) ||
           items.length > pageSize ||
-          incomplete_results ||
+          (incomplete_results !== undefined && typeof incomplete_results !== 'boolean') ||
           !Number.isSafeInteger(total_count) ||
           total_count < 0
         )
-          throw Error('GitHub 数据不完整')
+          throw Error('GitHub 数据格式异常')
+        // GitHub may time out on some shards while still returning a usable page.
+        // An empty partial response must not replace the last usable cursor.
+        if (incomplete_results && !items.length) throw Error('GitHub 搜索未完成')
         const before = current()
         const ranked = new Map(before.projects.map((p) => [keyOf(p.repo), p]))
         const known = new Set((before.discovery || []).map((p) => keyOf(p.repo)))
@@ -277,14 +365,13 @@ export class ProjectDiscovery {
         }
         this.pages.delete(signature)
         if (this.pages.size >= 20) this.pages.delete(this.pages.keys().next().value!)
-        this.pages.set(signature, { at, result })
-        return { ...current(), search: result, notice: '' }
+        this.pages.set(signature, { at, result, partial: incomplete_results })
+        const notice = incomplete_results ? 'GitHub 仅返回部分结果，可缩小范围后再搜。' : ''
+        return { ...current(), search: result, notice }
       })
       .catch((e) => ({
         ...current(),
-        notice: String(e).includes('限流')
-          ? 'GitHub 请求过于频繁，已保留本地项目，请一分钟后重试。'
-          : '暂时无法从 GitHub 获取完整搜索结果，已保留本地项目。'
+        notice: searchFailure(e)
       }))
       .finally(() => this.pending.delete(signature))
     this.pending.set(signature, work)

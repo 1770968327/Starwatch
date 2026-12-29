@@ -97,8 +97,8 @@
   object-fit: cover;
   transition: transform 0.4s cubic-bezier(0.15, 0.67, 0.35, 1);
 }
-.story:not([data-reader-return]) .story-body:hover img {
-  transform: scale(1.035);
+:root[data-motion='yes'] .story:not([data-reader-return]) .story-body:hover img {
+  transform: scale(1.025);
 }
 .photo.large {
   width: 100%;
@@ -112,16 +112,14 @@
   object-fit: contain;
 }
 .skeleton {
-  background: linear-gradient(105deg, var(--soft) 28%, var(--muted-bg) 45%, var(--soft) 60%);
-  background-size: 250% 100%;
-  animation: shimmer 1.5s linear infinite;
+  background: var(--soft);
 }
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
+:root[data-motion='yes'] .skeleton {
+  animation: loading-pulse 1.4s ease-in-out 3;
+}
+@keyframes loading-pulse {
+  50% {
+    opacity: 0.52;
   }
 }
 .watchbox,
@@ -143,6 +141,200 @@
 }
 .watchbox .chips {
   grid-column: 1/-1;
+}
+.watchbox {
+  background: color-mix(in srgb, var(--wash) 50%, var(--paper));
+  border-color: var(--tintborder);
+  box-shadow: var(--shadow-sm);
+  padding: clamp(16px, 1.65vw, 24px);
+  row-gap: 14px;
+}
+.watchbox .inline-entry input {
+  min-width: 140px;
+  width: clamp(165px, 20vw, 280px);
+}
+.watchbox .chips > :is(button, span) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  border-radius: 8px;
+}
+.watchbox .chips > span button:last-child {
+  flex: none;
+  min-width: 28px;
+  padding: 8px 6px;
+  margin-right: 3px;
+  color: var(--muted);
+}
+.watchbox .chips > span button:last-child:hover {
+  color: var(--danger);
+}
+.watchbox .chips > button:not(:disabled):hover {
+  background: var(--pale);
+  color: var(--on);
+}
+.watchbox .chips svg {
+  flex: none;
+}
+.watchbox p {
+  color: var(--sub);
+  line-height: 1.65;
+}
+.search-settings h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.search-settings h3 svg {
+  color: var(--accent);
+}
+.search-settings {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.search-settings small {
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 6px;
+}
+.search-terms,
+.radar-result {
+  margin-top: 12px;
+}
+.watchbox .search-terms button[aria-pressed='true'] {
+  color: var(--on);
+  background: var(--pale);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+:root[data-motion='yes'] .search-terms button[aria-pressed='true'] svg {
+  animation: watch-check 0.3s var(--ease-spring);
+}
+@keyframes watch-check {
+  from {
+    opacity: 0.3;
+    transform: rotate(-24deg) scale(0.6);
+  }
+}
+.search-terms button:disabled {
+  opacity: 0.55;
+}
+.radar-result,
+.health-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.health-strip {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--quiet);
+  padding: 10px 16px;
+  margin: 0 0 14px;
+}
+.health-strip strong {
+  color: var(--sub);
+}
+.health-ok {
+  color: var(--green);
+}
+.health-strip button:hover,
+.radar-result button:hover {
+  color: var(--on);
+}
+.view-search .heading .query-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.view-search .query-label > span {
+  color: var(--on);
+}
+.twitter-work .twitter-panel {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--wash) 20%, var(--paper));
+  padding: 15px;
+  box-shadow: var(--shadow-sm);
+}
+.twitter-panel .twitter-name .sw-select {
+  padding-inline: 9px 7px;
+  font-size: 0.875rem;
+  font-weight: 630;
+}
+.twitter-panel .twitter-name .sw-select:hover {
+  color: var(--on);
+  background: var(--pale);
+}
+.twitter-panel .twitter-name p {
+  overflow-wrap: anywhere;
+}
+.x-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 1px solid var(--border);
+  padding: 10px 0;
+  font-size: 0.75rem;
+  color: var(--sub);
+}
+.x-summary div + div {
+  border-left: 1px solid var(--border);
+  padding-left: 12px;
+}
+.x-summary dd {
+  color: var(--primary);
+  font-size: 1.15rem;
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+}
+.x-summary div:first-child dd {
+  color: var(--on);
+}
+.x-option-unread {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--on);
+}
+.twitter-panel .x-accounts button[aria-pressed='true'] small {
+  color: var(--on);
+  font-weight: 630;
+}
+@container body (width < 960px) {
+  .twitter-work .twitter-panel {
+    padding: 12px;
+  }
+  .x-summary div + div {
+    padding-left: 8px;
+  }
+}
+@container body (width < 780px) {
+  .watchbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .watchbox .inline-entry input {
+    flex: 1;
+  }
+}
+.health-detail {
+  padding-left: 43px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.score-reason {
+  color: var(--muted);
+  margin: 8px 0;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+.brief-score {
+  color: var(--on);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .inline-entry input,
 .time-input {

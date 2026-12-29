@@ -1,6 +1,6 @@
 import { load } from 'cheerio/slim'
 import { DAY, HOUR, teaser, isChinese, matches, type Story, type Source } from '../shared/model'
-import { officialX, xIndex, isExpertX, isCompanyX } from '../shared/official'
+import { officialX, xIndex, xHandle, isExpertX, isCompanyX } from '../shared/official'
 import { classify, clean, hash } from './parse'
 import { pool, type request } from '../rules/http'
 import type { NewsStore } from './store'
@@ -55,7 +55,7 @@ export function importantReply(text: string, question = '', community = false) {
 }
 const numeric = (id: unknown): id is string => typeof id === 'string' && /^\d{10,20}$/.test(id)
 const username = (n: unknown): n is string => typeof n === 'string' && /^[a-zA-Z0-9_]{1,15}$/.test(n)
-const handleOf = (s: Source) => s.id.slice(2).toLowerCase()
+const handleOf = (s: Source) => xHandle(s.id)
 export function replyEntry(
   source: Source,
   id: string,
@@ -128,7 +128,7 @@ export function threadReplies(html: string, root: Story, sources: Source[], now:
       .attr('href')
       ?.slice(1)
     if (author && author.toLowerCase() !== handle.toLowerCase()) continue
-    if (id === parentId && handle.toLowerCase() === root.source.slice(2).toLowerCase()) {
+    if (id === parentId && handle.toLowerCase() === xHandle(root.source)) {
       foundRoot = true
       continue
     }
@@ -147,7 +147,7 @@ export function threadReplies(html: string, root: Story, sources: Source[], now:
         id,
         text,
         published,
-        { to: root.source.slice(2), parentId, context: teaser(root.summary, 300) },
+        { to: xHandle(root.source), parentId, context: teaser(root.summary, 300) },
         article.find('img[src^="https://pbs.twimg.com/media/"]').first().attr('src')
       )
       if (item) replies.push(item)

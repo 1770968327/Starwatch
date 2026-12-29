@@ -28,7 +28,8 @@ fn public_feed_sync() -> Result<()> {
     };
     call(
         "configure",
-        json!([{"prefs":{"interval":0,"breaking":false,"morning":false,"weekly":false,"autoTranslate":false,"codexAutoTranslate":false,"channels":{"desktop":false,"wecom":false,"server":false}}}]),
+        json!([{"prefs":{"interval":0,"breaking":false,"morning":false,"weekly":false,"autoTranslate":false,"codexAutoTranslate":false,"codexDaily":false,"channels":{"desktop":false,"wecom":false,"server":false},
+            "watches":["Codex"],"searches":["Codex"],"redditDirect":true}}]),
     )?;
     let details = call("codexInfo", json!([false]))?;
     println!(
@@ -37,13 +38,24 @@ fn public_feed_sync() -> Result<()> {
     );
     let result = call("refresh", json!([]))?;
     println!("Feed results: {result}");
+    if result["failed"].as_u64().unwrap_or(0) > 0 {
+        let retry = call("refresh", json!(["failed"]))?;
+        println!("Targeted retry: {retry}");
+    }
     let snapshot = call("snapshot", json!([]))?;
     let sources = snapshot["sources"].as_array().unwrap();
     for row in sources.iter().filter(|s| s["enabled"] == true) {
-        println!("{} {} {}", row["id"], row["count"], row["error"]);
+        println!(
+            "{} {} {} {} {}",
+            row["id"], row["count"], row["error"], row["route"], row["partial"]
+        );
     }
     assert!(result["done"].as_u64() > result["failed"].as_u64());
     assert!(snapshot["deliveries"].as_array().unwrap().is_empty());
+    match call("trending", json!([])) {
+        Ok(book) => println!("Trending: {}", book["search"]["received"]),
+        Err(err) => println!("Trending unavailable: {err}"),
+    }
     let mut article = false;
     for item in snapshot["entries"]
         .as_array()

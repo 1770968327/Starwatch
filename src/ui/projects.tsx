@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Input, Modal, Select, Tooltip } from './controls'
-import { motion } from 'motion/react'
+import { bookmarkBurst, useMarker } from './effects'
+import { projectCatalog } from './project-catalog'
+import { readChoice, rememberChoice } from './appearance'
 import {
   ArrowDownWideNarrow,
   ArrowDown,
   ArrowUp,
   ChevronsUpDown,
   ArrowUpRight,
+  CircleAlert,
+  CircleCheck,
   Bookmark,
   BookMarked,
   ChevronLeft,
@@ -54,9 +58,10 @@ import {
   type Mode,
   type Preset
 } from '../shared/discovery'
-import { Header, Copy, IconBtn, Empty, useDesk, usePageState, cx, ease, errText } from './common'
+import { Header, Copy, IconBtn, Empty, useDesk, usePageState, cx, errText } from './common'
 
-const number = (value: number) => value.toLocaleString('en-US')
+let integers: Intl.NumberFormat | undefined
+const number = (value: number) => (integers ??= new Intl.NumberFormat('en-US')).format(value)
 const gainText = (v: number) => (v > 0 ? '+' : '') + number(v)
 const languageColors: Record<string, string> = {
   TypeScript: '#3178c6',
@@ -96,8 +101,9 @@ function Trend({ p, detail = false }: { p: Project; detail?: boolean }) {
   const id = useId()
   const [hover, set] = useState<number | null>(null)
   const series = p.trend
-  if (!series?.length) return null
+  if (!series || series.length < 2) return null
   const nums = series.filter((n): n is number => n !== null)
+  if (!nums.length) return null
   const high = Math.max(...nums),
     low = Math.min(...nums)
   const width = detail ? 520 : 110,
@@ -112,93 +118,131 @@ function Trend({ p, detail = false }: { p: Project; detail?: boolean }) {
   const cursor = hover ?? series.length - 1,
     value = series[cursor]
   const [x, y] = point(cursor, value ?? low)
-  const selected = shiftDay(p.measured, cursor - DAYS)
+  const selected = shiftDay(p.measured, cursor - (series.length - 1))
+  const lower = p.gain !== undefined && p.gain < 0
   return (
-    <div className={cx('project-chart', detail && 'large')} aria-hidden={!detail}>
+    <div className={cx('project-chart', detail && 'large', lower && 'repo-loss')} aria-hidden={!detail}>
       {detail && (
         <div className="chart-readout">
           <span>每日累计星数</span>
           <span>
-            {selected}　<b>{value == null ? '暂无快照' : number(value) + ' 星'}</b>
+            <time dateTime={selected}>{selected}</time>
+            <b>{value == null ? '暂无快照' : number(value) + ' 星'}</b>
           </span>
         </div>
       )}
-      <svg
-        viewBox={'0 0 ' + width + ' ' + height}
-        role={detail ? 'img' : undefined}
-        aria-label={detail ? '近 14 天每日累计星数' : undefined}
-      >
-        <defs>
-          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="currentColor" stopOpacity=".19" />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {detail &&
-          [0.25, 0.5, 0.75, 1].map((frac) => (
-            <line
-              key={frac}
-              x1="0"
-              y1={height * frac}
-              x2={width}
-              y2={height * frac}
-              stroke="var(--border)"
-              strokeDasharray="3 4"
+      <div className="project-plot">
+        <svg
+          viewBox={'0 0 ' + width + ' ' + height}
+          role={detail ? 'img' : undefined}
+          aria-label={detail ? '近 14 天每日累计星数' : undefined}
+        >
+          <defs>
+            <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="currentColor" stopOpacity=".19" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {detail &&
+            [0, 0.25, 0.5, 0.75, 1].map((frac) => (
+              <line
+                key={frac}
+                x1="0"
+                y1={4 + (height - 8) * frac}
+                x2={width}
+                y2={4 + (height - 8) * frac}
+                stroke="var(--border)"
+                strokeDasharray="3 4"
+              />
+            ))}
+          {!series.includes(null) && (
+            <path
+              d={path + ' L' + (width - 4) + ' ' + height + ' L4 ' + height + ' Z'}
+              fill={'url(#' + id + ')'}
             />
-          ))}
-        {!series.includes(null) && (
+          )}
           <path
-            d={path + ' L' + (width - 4) + ' ' + height + ' L4 ' + height + ' Z'}
-            fill={'url(#' + id + ')'}
+            d={path}
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={detail ? 2 : 1.6}
           />
-        )}
-        <path
-          d={path}
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={detail ? 2 : 1.6}
-        />
-        {series.map((n, i) =>
-          n === null || (!detail && series[i - 1] != null) || (!detail && series[i + 1] != null) ? null : (
-            <circle
-              key={i}
-              cx={point(i, n)[0]}
-              cy={point(i, n)[1]}
-              r={detail ? 2.4 : 1.7}
-              fill="currentColor"
-            />
-          )
-        )}
+          {series.map((n, i) =>
+            n === null || (!detail && series[i - 1] != null) || (!detail && series[i + 1] != null) ? null : (
+              <circle
+                key={i}
+                cx={point(i, n)[0]}
+                cy={point(i, n)[1]}
+                r={detail ? 2.4 : 1.7}
+                fill="currentColor"
+              />
+            )
+          )}
+          {detail && (
+            <line x1={x} x2={x} y1={0} y2={height} stroke="currentColor" strokeDasharray="3 3" opacity=".5" />
+          )}
+          {value != null && (
+            <>
+              <circle
+                className="project-halo"
+                cx={x}
+                cy={y}
+                r={detail ? 7 : 4}
+                fill="currentColor"
+                opacity={detail ? 0.17 : 0}
+              />
+              <circle
+                cx={x}
+                cy={y}
+                r={detail ? 4 : 2.4}
+                fill="currentColor"
+                stroke={detail ? 'var(--paper)' : 'none'}
+                strokeWidth={detail ? 1.5 : 0}
+              />
+            </>
+          )}
+        </svg>
         {detail && (
-          <line x1={x} x2={x} y1={0} y2={height} stroke="currentColor" strokeDasharray="3 3" opacity=".5" />
-        )}
-        {value !== null && <circle cx={x} cy={y} r={detail ? 3.7 : 2.4} fill="currentColor" />}
-      </svg>
-      {detail && (
-        <input
-          type="range"
-          min={0}
-          max={series.length - 1}
-          value={cursor}
-          aria-label="按天查看星数"
-          aria-valuetext={selected + ' ' + (value == null ? '无数据' : number(value) + ' 星')}
-          onChange={(e) => set(+e.target.value)}
-          onMouseLeave={() => set(null)}
-          onMouseMove={(e) => {
-            const box = e.currentTarget.getBoundingClientRect()
-            set(
-              Math.max(
-                0,
-                Math.min(
-                  series.length - 1,
-                  Math.round(((e.clientX - box.left) / box.width) * (series.length - 1))
+          <input
+            type="range"
+            min={0}
+            max={series.length - 1}
+            value={cursor}
+            aria-label="按天查看星数"
+            aria-valuetext={selected + ' ' + (value == null ? '无数据' : number(value) + ' 星')}
+            onChange={(e) => set(+e.target.value)}
+            onMouseLeave={(e) => {
+              if (!e.currentTarget.matches(':focus-visible')) set(null)
+            }}
+            onBlur={() => set(null)}
+            onMouseMove={(e) => {
+              const box = e.currentTarget.getBoundingClientRect()
+              set(
+                Math.max(
+                  0,
+                  Math.min(
+                    series.length - 1,
+                    Math.round(
+                      ((((e.clientX - box.left) / box.width) * width - 4) / (width - 8)) * (series.length - 1)
+                    )
+                  )
                 )
               )
-            )
-          }}
-        />
+            }}
+          />
+        )}
+      </div>
+      {detail && (
+        <div className="project-axis" aria-hidden="true">
+          <span>
+            {shiftDay(p.measured, 1 - series.length)
+              .slice(5)
+              .replace('-', '/')}
+          </span>
+          <span>{p.measured.slice(5).replace('-', '/')}</span>
+        </div>
       )}
     </div>
   )
@@ -211,7 +255,7 @@ function ProjectInfo({
 }: {
   p: Project
   saved: boolean
-  toggle: () => void
+  toggle: (p: Project, anchor: HTMLElement) => void
   close: () => void
 }) {
   const { run } = useDesk()
@@ -223,7 +267,7 @@ function ProjectInfo({
       open
 
       title={
-        <div className="project-modal-title">
+        <div className="project-modal-title" data-safe-focus="true" tabIndex={-1}>
           <GitBranch size={18} />
           <RepoName repo={p.repo} />
         </div>
@@ -232,7 +276,12 @@ function ProjectInfo({
       width={622}
       footer={
         <div className="project-actions">
-          <Button onClick={toggle} icon={<Bookmark size={15} fill={saved ? 'currentColor' : 'none'} />}>
+          <Button
+            className={cx('save', saved && 'active')}
+            aria-pressed={saved}
+            onClick={(e) => toggle(p, e.currentTarget)}
+            icon={<Bookmark size={15} fill={saved ? 'currentColor' : 'none'} />}
+          >
             {saved ? '已收藏' : '收藏项目'}
           </Button>
           <span className="spacer" />
@@ -257,7 +306,11 @@ function ProjectInfo({
         </div>
         <p>{p.summary}</p>
         {p.types?.length || p.tasks?.GEO?.length ? (
-          <p className="repo-purpose">{[...(p.types || []), ...(p.tasks?.GEO || [])].join(' · ')}</p>
+          <div className="repo-purpose">
+            {[...new Set([...(p.types || []), ...(p.tasks?.GEO || [])])].map((use) => (
+              <span key={use}>{use}</span>
+            ))}
+          </div>
         ) : null}
         {p.description && p.description !== p.summary && <p className="repo-original">{p.description}</p>}
         {p.tip && (
@@ -273,7 +326,7 @@ function ProjectInfo({
               累计 <b>{number(p.stars)}</b> 星
             </span>
             {p.gain !== undefined && (
-              <span className={p.gain > 0 ? 'repo-rise' : ''}>
+              <span className={p.gain > 0 ? 'repo-rise' : p.gain < 0 ? 'repo-loss' : ''}>
                 {p.basis === 'new' ? '建仓以来' : '14 天净增'} <b>{gainText(p.gain)}</b>
               </span>
             )}
@@ -313,12 +366,13 @@ function ProjectInfo({
     </Modal>
   )
 }
-function ProjectRow({
+const ProjectRow = memo(function ProjectRow({
   p,
   n,
   rising,
   percent,
   category,
+  matched,
   saved,
   open,
   toggle
@@ -328,17 +382,26 @@ function ProjectRow({
   rising: boolean
   percent: boolean
   category: Filters['cat']
+  matched: boolean
   saved: boolean
-  open: () => void
-  toggle: () => void
+  open: (p: Project) => void
+  toggle: (p: Project, anchor: HTMLElement) => void
 }) {
   const { run } = useDesk()
   const delta = percent ? growthRate(p) : p.gain
   const uses = category ? p.tasks?.[category] : undefined
   return (
-    <article className="project-row" data-repo={p.repo}>
-      <button type="button" className="project-main" onClick={open} aria-label={'查看项目 ' + p.repo}>
-        <span className="repo-number">{String(n).padStart(2, '0')}</span>
+    <article className="project-row" data-repo={p.repo} data-match={matched || undefined}>
+      <button
+        type="button"
+        className="project-main"
+        onClick={() => open(p)}
+        aria-label={'查看项目 ' + p.repo}
+        aria-description={matched ? '本批匹配的仓库' : undefined}
+      >
+        <span className="repo-number" title={matched ? '本批匹配的仓库' : undefined}>
+          {String(n).padStart(2, '0')}
+        </span>
         <span className="repo-body">
           <RepoName repo={p.repo} />
           <span className="repo-summary">{p.summary}</span>
@@ -379,7 +442,7 @@ function ProjectRow({
           label={saved ? '取消收藏 ' + p.repo : '收藏 ' + p.repo}
           aria-pressed={saved}
           className={cx('save', saved && 'active')}
-          onClick={toggle}
+          onClick={(e) => toggle(p, e.currentTarget)}
         >
           <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />
         </IconBtn>
@@ -392,8 +455,8 @@ function ProjectRow({
       </div>
     </article>
   )
-}
-const emptyBook: ProjectBook = { projects: [], saved: [], asOf: '', updated: 0 }
+})
+const catalog = projectCatalog()
 
 const labels = {
   discover: '发现项目',
@@ -425,18 +488,21 @@ function Numeric({
   value,
   onChange,
   hint,
+  invalid,
   percent = false
 }: {
   label: string
   value?: number
   onChange: (n?: number) => void
   hint: string
+  invalid?: boolean
   percent?: boolean
 }) {
   return (
     <input
       type="number"
       aria-label={label}
+      aria-invalid={invalid || undefined}
       min={0}
       max={999999999}
       step={percent ? 'any' : 1}
@@ -490,9 +556,21 @@ function FilterControls({
         <div className={cx('repo-bounds', invalid && 'bad')}>
           <Star size={14} className="repo-star" />
           <span>累计星数</span>
-          <Numeric label="最低星数" hint="最低不限" value={q.min} onChange={(min) => on({ min })} />
+          <Numeric
+            label="最低星数"
+            hint="最低不限"
+            invalid={invalid}
+            value={q.min}
+            onChange={(min) => on({ min })}
+          />
           <span>至</span>
-          <Numeric label="最高星数" hint="最高不限" value={q.max} onChange={(max) => on({ max })} />
+          <Numeric
+            label="最高星数"
+            hint="最高不限"
+            invalid={invalid}
+            value={q.max}
+            onChange={(max) => on({ max })}
+          />
         </div>
         <Select
           mode="multiple"
@@ -508,6 +586,7 @@ function FilterControls({
         />
         <Button
           aria-expanded={open}
+          aria-controls={open ? 'project-more' : undefined}
           aria-label="更多筛选"
           className={open || active ? 'filter-on' : ''}
           icon={<SlidersHorizontal size={14} />}
@@ -524,7 +603,7 @@ function FilterControls({
         </Button>
       </div>
       {open && (
-        <div className="project-more">
+        <div className="project-more" id="project-more">
           <div>
             <span>创建时间</span>
             <Select
@@ -596,24 +675,25 @@ function FilterControls({
   )
 }
 
-type Online = { filters: Filters; notice?: string; result?: ProjectBook['search'] }
+type Online = { filters: Filters; notice?: string; result?: ProjectBook['search']; trending?: boolean }
 export function GitHubPage() {
-  const { now, notify, prefs, memory } = useDesk()
-  const [book, assign] = useState<ProjectBook>(emptyBook)
+  const { now, notify, animated: animate, memory } = useDesk()
+  const book = useSyncExternalStore(catalog.subscribe, catalog.get)
   const [busy, setBusy] = useState(false),
-    [issue, setIssue] = useState('')
+    [issue, setIssue] = useState(book.notice || '')
   const [mode, setMode] = usePageState<Mode>('project-mode', 'discover')
   const [q, setFilters] = usePageState<Filters>('project-filters', defaultsFor('discover'))
   const [advanced, showMore] = usePageState('project-advanced', false)
   const [page, move] = usePageState('project-page', 1)
   const [size, setSize] = useState(() => {
-    const v = Number(localStorage.getItem(sizeKey))
+    const v = Number(readChoice(sizeKey))
     return sizes.includes(v) ? v : sizes[0]
   })
-  const [presets, setPresets] = useState(() => loadPresets(localStorage.getItem(presetKey)))
+  const [presets, setPresets] = useState(() => loadPresets(readChoice(presetKey)))
   const [name, setName] = useState<string | null>(null)
   const [online, setOnline] = useState<Online | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState<'search' | 'more' | 'trending' | null>(null)
+  const dismissed = useRef(false)
   const [chosen, select] = useState<Project | null>(null)
   const [tools, toolbar] = useState<HTMLElement | null>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -623,10 +703,12 @@ export function GitHubPage() {
   const saves = mode === 'saved'
   const canSearch = mode === 'discover' || mode === 'potential'
   const { cat, query, task, sort } = q
+  const modeMarker = useMarker<HTMLElement>(mode, animate)
+  const categoryMarker = useMarker<HTMLElement>(cat, animate)
   const invalid = q.min !== undefined && q.max !== undefined && q.min > q.max
   const byStars =
     mode === 'rising' || sort === 'gain' || sort === 'rate' || q.gain !== undefined || q.rate !== undefined
-  const batch = online?.filters === q ? online : null
+  const batch = online?.trending && mode === 'discover' ? online : online?.filters === q ? online : null
   const queryRef = useRef(q)
   useEffect(() => {
     queryRef.current = q
@@ -638,7 +720,7 @@ export function GitHubPage() {
       setBusy(true)
       try {
         const next = await window.tide.projects(true)
-        assign(next)
+        catalog.refresh(next)
         setIssue(next.notice || '')
         if (manual)
           notify(
@@ -686,11 +768,10 @@ export function GitHubPage() {
   }, [refresh])
   useEffect(() => {
     let active = true
-    window.tide
-      .projects()
+    catalog
+      .load(() => window.tide.projects())
       .then((c) => {
         if (!active) return
-        assign(c)
         setIssue(c.notice || '')
       })
       .catch((e) => {
@@ -712,36 +793,52 @@ export function GitHubPage() {
     const frame = document.getElementById('news-body')
     if (!frame) return
     const prev = before.current
-    if (prev.q !== q || prev.mode !== mode || prev.page !== page || prev.size !== size) {
-      frame.scrollTop = 0
+    const changed = prev.q !== q || prev.mode !== mode || prev.page !== page || prev.size !== size
+    if (changed) {
       memory.set('table-top', 0)
       before.current = { q, mode, page, size }
     }
+    const top = Number(memory.get('table-top') || 0)
+    if (changed || (book.asOf && top)) frame.scrollTop = top
     if (!book.asOf) return
-    frame.scrollTop = Number(memory.get('table-top') || 0)
     const save = () => memory.set('table-top', frame.scrollTop)
     frame.addEventListener('scroll', save, { passive: true })
     return () => frame.removeEventListener('scroll', save)
   }, [q, mode, page, size, book.asOf, memory])
   const bookmarks = useMemo(() => new Set(book.saved.map((p) => p.repo)), [book.saved])
-  async function toggle(p: Project) {
-    const adding = !bookmarks.has(p.repo)
-    try {
-      const saved = await window.tide.saveProject(p.repo, adding)
-      assign((b) => ({ ...b, saved }))
-      if (!adding && !groups.discover.some((row) => row.repo === p.repo)) select(null)
-      notify(adding ? '已加入项目收藏' : '已取消收藏')
-    } catch (e) {
-      notify(errText(e), 'error')
-    }
-  }
-
   const groups = useMemo(() => projectGroups(book, today), [book, today])
-  const all = useMemo(() => [...groups.discover, ...book.saved], [groups, book.saved])
-  const { visible, counts } = useMemo(
-    () => projectResults(groups[mode], q, today, batch?.result?.repos),
-    [groups, mode, q, today, batch]
+  const saving = useRef(new Set<string>())
+  const toggle = useCallback(
+    async (p: Project, anchor: HTMLElement) => {
+      if (saving.current.has(p.repo)) return
+      saving.current.add(p.repo)
+      const adding = !bookmarks.has(p.repo)
+      try {
+        const burst = bookmarkBurst(anchor, adding)
+        const saved = await window.tide.saveProject(p.repo, adding)
+        catalog.bookmarks(saved)
+        burst()
+        if (!adding && !groups.discover.some((row) => row.repo === p.repo))
+          select((chosen) => (chosen?.repo === p.repo ? null : chosen))
+        notify(adding ? '已加入项目收藏' : '已取消收藏')
+      } catch (e) {
+        notify(errText(e), 'error')
+      } finally {
+        saving.current.delete(p.repo)
+      }
+    },
+    [bookmarks, groups.discover, notify]
   )
+
+  const all = useMemo(() => [...groups.discover, ...book.saved], [groups, book.saved])
+  const { visible, counts } = useMemo(() => {
+    if (batch?.trending && batch.result) {
+      const lookup = new Map(groups[mode].map((p) => [p.repo.toLowerCase(), p]))
+      const rows = batch.result.repos.map((r) => lookup.get(r.toLowerCase())).filter((r): r is Project => !!r)
+      return projectResults(rows, { ...q, sort: q.sort === 'relevance' ? 'curated' : q.sort }, today)
+    }
+    return projectResults(groups[mode], q, today, batch?.result?.repos)
+  }, [groups, mode, q, today, batch])
   const tasks = useMemo(
     () => (!cat ? [] : cat === 'GEO' ? geoUses : [...new Set(all.flatMap((p) => p.tasks?.[cat] || []))]),
     [all, cat]
@@ -761,6 +858,7 @@ export function GitHubPage() {
     saved: '项目收藏'
   }
   const apply = (target: Mode, filters = defaultsFor(target)) => {
+    if (online?.trending) setOnline(null)
     setMode(target)
     setFilters(filters)
     move(1)
@@ -789,27 +887,42 @@ export function GitHubPage() {
     move(1)
   }
   const persist = (next: Preset[]) => {
-    try {
-      localStorage.setItem(presetKey, JSON.stringify(next))
+    if (rememberChoice(presetKey, JSON.stringify(next))) {
       setPresets(next)
       return true
-    } catch {
-      notify('无法在本机保存筛选，请检查可用空间。', 'error')
-      return false
     }
+    notify('无法在本机保存筛选，请检查存储权限和可用空间。', 'error')
+    return false
   }
   const save = () => {
     const title = name?.trim()
     if (!title || presets.some((p) => p.name === title)) return
     if (persist([{ mode, name: title, filters: q }, ...presets])) setName(null)
   }
+  const trending = async () => {
+    if (loading) return
+    dismissed.current = false
+    setLoading('trending')
+    try {
+      const next = await window.tide.trending()
+      catalog.merge(next)
+      if (queryRef.current !== q || dismissed.current) return
+      setOnline({ filters: q, notice: next.notice, result: next.search, trending: true })
+      move(1)
+    } catch (e) {
+      notify(errText(e), 'error')
+    } finally {
+      setLoading(null)
+    }
+  }
   const fetchMore = async (more = false) => {
     if (loading || !canSearch || invalid) return
-    setLoading(true)
+    dismissed.current = false
+    setLoading(more ? 'more' : 'search')
     try {
       const next = await window.tide.searchProjects(q, more)
-      assign(next)
-      if (queryRef.current !== q) return
+      catalog.merge(next)
+      if (queryRef.current !== q || dismissed.current) return
       setOnline({
         filters: q,
         notice: next.notice,
@@ -820,10 +933,10 @@ export function GitHubPage() {
         document.getElementById('news-body')?.scrollTo(0, 0)
       }
     } catch (e) {
-      if (queryRef.current === q)
+      if (queryRef.current === q && !dismissed.current)
         setOnline({ filters: q, notice: errText(e), result: more ? batch?.result : undefined })
     } finally {
-      setLoading(false)
+      setLoading(null)
     }
   }
   return (
@@ -831,7 +944,10 @@ export function GitHubPage() {
       {tools &&
         createPortal(
           <>
-            <div className="searchbox project-search">
+            <div
+              className="searchbox project-search"
+              data-searching={loading === 'search' || loading === 'more' || undefined}
+            >
               <Search size={16} />
               <input
                 ref={search}
@@ -866,6 +982,7 @@ export function GitHubPage() {
               <button
                 aria-label="刷新项目"
                 className="refresh"
+                aria-busy={busy}
                 disabled={busy}
                 onClick={() => void refresh()}
               >
@@ -896,18 +1013,31 @@ export function GitHubPage() {
           )
         }
       >
+        {mode === 'discover' && (
+          <Button
+            className="project-trending"
+            aria-label={batch?.trending ? '退出趋势' : '今日趋势'}
+            disabled={!!loading && loading !== 'trending'}
+            loading={loading === 'trending'}
+            icon={<TrendingUp size={15} />}
+            aria-pressed={!!batch?.trending}
+            onClick={() => (batch?.trending ? setOnline(null) : void trending())}
+          >
+            {loading === 'trending' ? '读取趋势' : batch?.trending ? '退出趋势' : '今日趋势'}
+          </Button>
+        )}
         {canSearch && (
           <Tooltip title="按当前关键词和条件查询 GitHub 公开仓库。数据合并到本机，综合排序会优先展示本批匹配项。">
             <Button
               className="project-fetch"
               variant="default"
-              loading={loading}
+              loading={loading === 'search'}
               icon={<CloudDownload size={16} />}
               aria-label="从 GitHub 搜索"
-              disabled={invalid || !stamp}
+              disabled={invalid || !stamp || (!!loading && loading !== 'search')}
               onClick={() => void fetchMore()}
             >
-              从 GitHub 搜索
+              {loading === 'search' ? '正在搜索…' : '从 GitHub 搜索'}
             </Button>
           </Tooltip>
         )}
@@ -936,12 +1066,7 @@ export function GitHubPage() {
                   <button key={m} aria-pressed={mode === m} onClick={() => apply(m)}>
                     <Icon size={16} />
                     {labels[m]} <span>{groups[m].length}</span>
-                    {mode === m && (
-                      <motion.i
-                        layoutId="project-tab"
-                        transition={{ duration: prefs.motion ? 0.2 : 0, ease }}
-                      />
-                    )}
+                    {mode === m && <i aria-hidden ref={modeMarker.ref} />}
                   </button>
                 )
               })}
@@ -971,6 +1096,7 @@ export function GitHubPage() {
               aria-pressed={cat === c}
               onClick={() => update({ cat: c, task: '' })}
             >
+              {cat === c && <i aria-hidden ref={categoryMarker.ref} />}
               {c ? categories[c] : '全部'}
               <span>{counts[c || 'all']}</span>
             </button>
@@ -1033,25 +1159,50 @@ export function GitHubPage() {
           </div>
         )}
         {batch && (
-          <div role="status" className="project-batch">
+          <div role="status" className={cx('project-batch', !batch.result && 'unavailable')}>
             {batch.result && (
-              <span>
-                GitHub 第 {batch.result.page} 批 · 本批匹配 {hits} 个 · 项目库新增 {batch.result.added} 个
+              <span className="project-outcome">
+                <CircleCheck size={15} aria-hidden />
+                {batch.trending
+                  ? 'GitHub 今日趋势 · 已核对 ' + batch.result.received + ' / ' + batch.result.total
+                  : 'GitHub 第 ' + batch.result.page + ' 批 · 返回 ' + batch.result.received + ' 个'}{' '}
+                · 本批匹配 {hits} 个 · 项目库新增 {batch.result.added} 个
               </span>
             )}
-            {batch.notice && <span className="project-warn">{batch.notice}</span>}
+            {batch.notice && (
+              <span className="project-warn">
+                {!batch.result && <CircleAlert size={15} aria-hidden />}
+                {batch.notice}
+              </span>
+            )}
             {batch.result?.hasMore && (
-              <button disabled={loading} onClick={() => void fetchMore(true)}>
-                继续加载
+              <button
+                className="project-next-batch"
+                aria-label="继续加载"
+                aria-busy={loading === 'more'}
+                disabled={!!loading}
+                onClick={() => void fetchMore(true)}
+              >
+                {loading === 'more' ? '加载中…' : '继续加载'}
               </button>
             )}
-            <button className="batch-close" aria-label="关闭搜索提示" onClick={() => setOnline(null)}>
+            <button
+              className="batch-close"
+              aria-label="关闭搜索提示"
+              onClick={() => {
+                dismissed.current = true
+                setOnline(null)
+              }}
+            >
               <X size={14} />
             </button>
           </div>
         )}
       </div>
-      <div className={cx('projects-list', byStars ? 'rising' : 'steady')}>
+      <div
+        className={cx('projects-list', byStars ? 'rising' : 'steady')}
+        aria-busy={!!loading || (!stamp && !issue)}
+      >
         <div className="project-columns">
           <span>#</span>
           <span className="repo-scope">
@@ -1062,6 +1213,7 @@ export function GitHubPage() {
               <span className="repo-spark">星数趋势</span>
               <button
                 className="column-sort"
+                aria-pressed={sort === 'gain' || sort === 'rate'}
                 title="切换净增星数和涨幅排序"
                 onClick={() => update({ sort: sort === 'gain' ? 'rate' : 'gain' })}
               >
@@ -1096,12 +1248,7 @@ export function GitHubPage() {
           </button>
           <span>操作</span>
         </div>
-        <motion.div
-          key={mode + cat + current}
-          initial={{ opacity: 0.5, y: 3 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: prefs.motion ? 0.19 : 0, ease }}
-        >
+        <div>
           {visible.slice(first, first + size).map((p, i) => (
             <ProjectRow
               key={p.repo}
@@ -1110,12 +1257,13 @@ export function GitHubPage() {
               rising={byStars}
               percent={sort === 'rate'}
               category={cat}
+              matched={found.has(p.repo.toLowerCase())}
               saved={bookmarks.has(p.repo)}
-              open={() => select(p)}
-              toggle={() => void toggle(p)}
+              open={select}
+              toggle={toggle}
             />
           ))}
-        </motion.div>
+        </div>
       </div>
       {!visible.length && (
         <Empty
@@ -1163,7 +1311,7 @@ export function GitHubPage() {
             onChange={(n) => {
               setSize(n)
               move(1)
-              localStorage.setItem(sizeKey, String(n))
+              rememberChoice(sizeKey, String(n))
             }}
           />
           <IconBtn label="上一页" disabled={current <= 1} onClick={() => move(current - 1)}>
@@ -1181,7 +1329,7 @@ export function GitHubPage() {
         <ProjectInfo
           p={details}
           saved={bookmarks.has(details.repo)}
-          toggle={() => void toggle(details)}
+          toggle={toggle}
           close={() => select(null)}
         />
       )}
